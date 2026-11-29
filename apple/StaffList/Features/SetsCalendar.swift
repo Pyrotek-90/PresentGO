@@ -99,7 +99,7 @@ struct SetsCalendar: View {
             .pickerStyle(.segmented)
             .frame(width: 140)
             Button("Today") { cursor = .now; rolling = true; selected = today }
-                .buttonStyle(.bordered).controlSize(.small)
+                .buttonStyle(.chip)
             Button { shift(-1) } label: { Image(systemName: "chevron.left") }
                 .buttonStyle(.borderless).accessibilityLabel(mode == "week" ? "Previous week" : "Previous month")
             Button { shift(1) } label: { Image(systemName: "chevron.right") }

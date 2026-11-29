@@ -58,7 +58,7 @@ struct TeamDetailsSection: View {
                     multiline: true)
                 HStack(spacing: 12) {
                     Button(state == .saving ? "Saving…" : "Save Details") { Task { await save() } }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.chipProminent)
                         .disabled(!dirty || state == .saving)
                     if state == .saved && !dirty { Text("Saved").font(.caption).foregroundStyle(.green) }
                     if state == .failed { Text("Couldn't save. Please try again.").font(.caption).foregroundStyle(.red) }

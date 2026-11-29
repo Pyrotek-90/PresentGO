@@ -125,9 +125,9 @@ struct SetTeamSection: View {
     private var assignButton: some View {
         Button { assigning = true } label: {
             // Same as New Set on the Sets page.
-            Label("Assign", systemImage: "plus").font(.caption.weight(.semibold))
+            Label("Assign", systemImage: "plus")
         }
-        .buttonStyle(.borderless)
+        .buttonStyle(.chipSmall)
     }
 
     private var sendRow: some View {

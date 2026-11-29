@@ -151,7 +151,7 @@ struct SettingsView: View {
                         }
                         Spacer(minLength: 8)
                         Button("Sign Out") { confirmSignOut = true }
-                            .buttonStyle(.bordered).controlSize(.small)
+                            .buttonStyle(.chip)
                     }
                     if let team = session.currentTeam {
                         Button { showPlans = true } label: {
@@ -466,16 +466,16 @@ struct CalendarSyncRows: View {
                     } label: {
                         Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc").font(.caption.weight(.semibold))
                     }
-                    .buttonStyle(.bordered).controlSize(.small)
+                    .buttonStyle(.chip)
                 }
                 HStack(spacing: 8) {
                     if let url = webcal(httpsLink) {
                         Link(destination: url) { Label("Add to Apple Calendar", systemImage: "calendar") }
-                            .buttonStyle(.borderedProminent).controlSize(.small)
+                            .buttonStyle(.chipProminent)
                     }
                     if let url = google(httpsLink) {
                         Link(destination: url) { Label("Google Calendar", systemImage: "arrow.up.right.square") }
-                            .buttonStyle(.bordered).controlSize(.small)
+                            .buttonStyle(.chip)
                     }
                     Spacer(minLength: 0)
                     Button { confirmReset = true } label: { Label("Reset Link", systemImage: "arrow.clockwise").font(.caption) }

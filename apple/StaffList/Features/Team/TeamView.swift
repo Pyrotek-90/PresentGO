@@ -83,14 +83,14 @@ struct TeamView: View {
                     .overlay(alignment: .trailing) {
                         HStack(spacing: 14) {
                             Button { messaging = true } label: {
-                                Label("Message", systemImage: "envelope").font(.caption.weight(.semibold)).textCase(nil)
+                                Label("Message", systemImage: "envelope")
                             }
                             .disabled(members.isEmpty)
                             Button { adding = true } label: {
-                                Label("Add", systemImage: "person.badge.plus").font(.caption.weight(.semibold)).textCase(nil)
+                                Label("Add", systemImage: "person.badge.plus")
                             }
                         }
-                        .buttonStyle(.borderless)
+                        .buttonStyle(.chipSmall)
                     }
                     .accessibilityHint(membersCollapsed ? "Shows the team members" : "Hides the team members")
                 }
@@ -119,14 +119,14 @@ struct TeamView: View {
                             // Quiet, like the Team Members' Message and Add buttons.
                             if canEdit {
                                 Button { assigning = true } label: {
-                                    Label("Assign", systemImage: "person.2.badge.plus").font(.caption.weight(.semibold)).textCase(nil)
+                                    Label("Assign", systemImage: "person.2.badge.plus")
                                 }
-                                .buttonStyle(.borderless)
+                                .buttonStyle(.chipSmall)
                             }
                             Button { expanded = true } label: {
-                                Image(systemName: "arrow.up.left.and.arrow.down.right").font(.caption.weight(.semibold))
+                                Image(systemName: "arrow.up.left.and.arrow.down.right").imageScale(.small)
                             }
-                            .buttonStyle(.borderless)
+                            .buttonStyle(.chipSmall)
                             .accessibilityLabel("Expand the serving matrix to full screen")
                         }
                     } footer: {
@@ -141,7 +141,7 @@ struct TeamView: View {
                     ContentUnavailableView {
                         Label("No team members yet", systemImage: "person.3")
                     } actions: {
-                        Button("Add Member") { adding = true }.buttonStyle(.borderedProminent)
+                        Button("Add Member") { adding = true }.buttonStyle(.chipProminent)
                     }
                 }
             }

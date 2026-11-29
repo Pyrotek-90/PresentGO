@@ -128,3 +128,45 @@ extension UINavigationController: @retroactive UIGestureRecognizerDelegate {
         viewControllers.count > 1
     }
 }
+
+/// The app's in-page button: a compact rounded chip, icon close to its title.
+/// Soft teal by default; `prominent` is the filled teal for the main action on a screen.
+struct ChipButtonStyle: ButtonStyle {
+    var prominent = false
+    /// Section-header size: shorter and a point smaller.
+    var small = false
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .labelStyle(ChipLabelStyle())
+            .font(.system(size: small ? 12 : 14, weight: .semibold))
+            .textCase(nil)
+            .lineLimit(1)
+            .padding(.horizontal, small ? 8 : 10)
+            .frame(minHeight: small ? 24 : 30)
+            .foregroundStyle(prominent ? Color.white : Theme.accentLight)
+            .background(prominent ? Theme.accent : Theme.accent.opacity(0.16),
+                        in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .stroke(Theme.accentLight.opacity(prominent ? 0.45 : 0.22), lineWidth: 0.5))
+            .opacity(enabled ? (configuration.isPressed ? 0.7 : 1) : 0.4)
+            .contentShape(RoundedRectangle(cornerRadius: 8))
+    }
+}
+
+/// Icon and title close together, the icon a touch smaller than the text.
+struct ChipLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 5) {
+            configuration.icon.imageScale(.small)
+            configuration.title
+        }
+    }
+}
+
+extension ButtonStyle where Self == ChipButtonStyle {
+    static var chip: ChipButtonStyle { ChipButtonStyle() }
+    static var chipProminent: ChipButtonStyle { ChipButtonStyle(prominent: true) }
+    static var chipSmall: ChipButtonStyle { ChipButtonStyle(small: true) }
+}

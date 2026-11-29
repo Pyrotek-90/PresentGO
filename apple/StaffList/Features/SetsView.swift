@@ -111,7 +111,7 @@ struct SetsView: View {
                     ContentUnavailableView {
                         Label("No sets yet", systemImage: "calendar")
                     } actions: {
-                        if canEdit { Button("New Set") { creating = true }.buttonStyle(.borderedProminent) }
+                        if canEdit { Button("New Set") { creating = true }.buttonStyle(.chipProminent) }
                     }
                 }
             }
@@ -192,9 +192,9 @@ struct SetsView: View {
     @ViewBuilder private var newSetButton: some View {
         if canEdit {
             Button { creating = true } label: {
-                Label("New Set", systemImage: "plus").font(.caption.weight(.semibold)).textCase(nil)
+                Label("New Set", systemImage: "plus")
             }
-            .buttonStyle(.borderless)
+            .buttonStyle(.chipSmall)
         }
     }
 
@@ -498,9 +498,9 @@ struct SetDetailView: View {
                 Spacer()
                 if canEdit {
                     Button { sheet = .details } label: {
-                        Label("Edit", systemImage: "pencil").font(.caption.weight(.semibold)).textCase(nil)
+                        Label("Edit", systemImage: "pencil")
                     }
-                    .buttonStyle(.borderless)
+                    .buttonStyle(.chipSmall)
                     .accessibilityLabel("Edit the set's name, date, time, length and location")
                 }
             }
@@ -596,9 +596,10 @@ struct SetDetailView: View {
             Button("Add Blank Slide", systemImage: "rectangle") { Task { await add(type: "blank", content: JSONObject()) } }
         } label: {
             // Same as New Set on the Sets page.
-            Label("Add Item", systemImage: "plus").font(.caption.weight(.semibold))
+            Label("Add Item", systemImage: "plus")
         }
-        .buttonStyle(.borderless)
+        .menuStyle(.button)
+        .buttonStyle(.chipSmall)
     }
 
     @ViewBuilder private func row(_ item: SetItem) -> some View {

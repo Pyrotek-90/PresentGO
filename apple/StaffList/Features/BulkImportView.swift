@@ -42,7 +42,7 @@ struct BulkImportView: View {
                     } description: {
                         Text("Choose ChordPro, text or PDF chord charts — as many as you like.")
                     } actions: {
-                        Button("Choose Files") { showPicker = true }.buttonStyle(.borderedProminent)
+                        Button("Choose Files") { showPicker = true }.buttonStyle(.chipProminent)
                     }
                 }
             }

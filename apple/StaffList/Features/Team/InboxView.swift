@@ -21,8 +21,8 @@ struct InboxView: View {
                                 Text("Join \(invite.team)").font(.headline)
                                 if let who = invite.inviter { Text("Invited by \(who)").font(.subheadline).foregroundStyle(.secondary) }
                                 HStack {
-                                    Button("Join") { Task { await respondTeam(invite, "accepted") } }.buttonStyle(.borderedProminent)
-                                    Button("No Thanks") { Task { await respondTeam(invite, "declined") } }.buttonStyle(.bordered)
+                                    Button("Join") { Task { await respondTeam(invite, "accepted") } }.buttonStyle(.chipProminent)
+                                    Button("No Thanks") { Task { await respondTeam(invite, "declined") } }.buttonStyle(.chip)
                                 }
                             }
                             .padding(.vertical, 4)
@@ -63,8 +63,8 @@ struct InboxView: View {
                 case "declined": Label("You declined", systemImage: "xmark.circle.fill").foregroundStyle(.red).font(.subheadline)
                 default:
                     HStack {
-                        Button("Accept") { Task { await respond(a, "accepted") } }.buttonStyle(.borderedProminent)
-                        Button("Decline") { Task { await respond(a, "declined") } }.buttonStyle(.bordered)
+                        Button("Accept") { Task { await respond(a, "accepted") } }.buttonStyle(.chipProminent)
+                        Button("Decline") { Task { await respond(a, "declined") } }.buttonStyle(.chip)
                     }
                 }
             }

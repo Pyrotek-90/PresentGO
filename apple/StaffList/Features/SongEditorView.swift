@@ -188,7 +188,7 @@ struct SongEditorView: View {
                 Button { step = Step(rawValue: step.rawValue - 1) ?? .lyrics } label: {
                     Label("Back", systemImage: "chevron.left")
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.chip)
             }
             if let note {
                 Text(note).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
@@ -198,13 +198,13 @@ struct SongEditorView: View {
                 Button { step = Step(rawValue: step.rawValue + 1) ?? .details } label: {
                     Label(step.next, systemImage: "chevron.right").labelStyle(TrailingIcon())
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.chipProminent)
                 .disabled(!canSave)
             } else {
                 Button { Task { await save() } } label: {
                     Label(song == nil ? "Save Song" : "Save Changes", systemImage: "checkmark")
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.chipProminent)
                 .disabled(!canSave || saving)
             }
         }
@@ -214,6 +214,21 @@ struct SongEditorView: View {
 
     // MARK: - 1 Lyrics
 
+    @ViewBuilder private var searchImportTools: some View {
+        Button { showLyricSearch = true } label: { Label("Search Lyrics", systemImage: "magnifyingglass") }
+        Button { showImporter = true } label: {
+            if importing { ProgressView().controlSize(.small) } else { Label("Import Chart", systemImage: "square.and.arrow.down") }
+        }
+        .disabled(importing)
+    }
+
+    @ViewBuilder private var aiTools: some View {
+        Button { Task { await cleanUp() } } label: { Label("Smart Cleanup", systemImage: "wand.and.stars") }
+            .disabled(lyrics.isEmpty || aiWorking != nil)
+        Button { Task { await translate() } } label: { Label("Translate", systemImage: "character.book.closed") }
+            .disabled(lyrics.isEmpty || aiWorking != nil)
+    }
+
     private var lyricsStep: some View {
         Form {
             Section {
@@ -221,26 +236,17 @@ struct SongEditorView: View {
                 TextField("Artist", text: $artist)
             }
             Section {
-                HStack(spacing: 10) {
-                    Button { showLyricSearch = true } label: { Label("Search Lyrics", systemImage: "magnifyingglass") }
-                        .buttonStyle(.bordered)
-                    Button { showImporter = true } label: {
-                        if importing { ProgressView() } else { Label("Import Chart", systemImage: "square.and.arrow.down") }
+                // One compact row of tools (wraps to two on a narrow phone), no divider.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { searchImportTools; if isPro { aiTools }; Spacer(minLength: 0) }
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 8) { searchImportTools }
+                        if isPro { HStack(spacing: 8) { aiTools } }
                     }
-                    .buttonStyle(.bordered)
-                    .disabled(importing)
-                    Spacer()
                 }
-                if isPro {
-                    HStack(spacing: 10) {
-                        Button { Task { await cleanUp() } } label: { Label("Smart Cleanup", systemImage: "wand.and.stars") }
-                            .disabled(lyrics.isEmpty || aiWorking != nil)
-                        Button { Task { await translate() } } label: { Label("Translate", systemImage: "character.book.closed") }
-                            .disabled(lyrics.isEmpty || aiWorking != nil)
-                        if let aiWorking { ProgressView(); Text(aiWorking).font(.caption).foregroundStyle(.secondary) }
-                        Spacer()
-                    }
-                    .buttonStyle(.bordered)
+                .buttonStyle(.chip)
+                if let aiWorking {
+                    HStack(spacing: 6) { ProgressView().controlSize(.small); Text(aiWorking).font(.caption).foregroundStyle(.secondary) }
                 }
             }
             Section {
@@ -376,7 +382,7 @@ struct SongEditorView: View {
                         .disabled(lyrics.isEmpty || chart.isEmpty)
                     Spacer()
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.chip)
             } footer: {
                 Text("Start from Lyrics lays out every lyric line so you can type chords above it. Match to Lyrics keeps your chords and updates the lyric lines.")
             }

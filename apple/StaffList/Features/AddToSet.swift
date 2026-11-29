@@ -135,9 +135,9 @@ struct AddToSetBar: View {
                         Button { Task { await create() } } label: {
                             if creating { ProgressView() } else { Text("Create") }
                         }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.chipProminent)
                         .disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty || creating)
-                        Button("Cancel") { closeNewSet() }.buttonStyle(.bordered)
+                        Button("Cancel") { closeNewSet() }.buttonStyle(.chip)
                         if let createError { Text(createError).font(.caption).foregroundStyle(.red) }
                     }
                 }
