@@ -8,6 +8,10 @@ import Layout from '../components/Layout'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 import { useChurch } from '../contexts/ChurchContext'
+// Resolves to `fallback` if `promise` hasn't settled in `ms`, so the page can't spin forever.
+const withTimeout = (promise, ms, fallback) =>
+  Promise.race([Promise.resolve(promise), new Promise(res => setTimeout(() => res(fallback), ms))])
+
 import { filesFromDrop, triageFiles, readChart, markDuplicates, songPayload } from '../lib/bulkImport'
 
 const SOURCES = [
@@ -143,13 +147,15 @@ export default function GetStarted() {
 
     let existing = []
     try {
-      const { data } = await scope.church(supabase.from('songs').select('id, title, ccli_number'))
+      // Never wait forever on the duplicate check: after 20 s, go on without it.
+      const { data } = await withTimeout(scope.church(supabase.from('songs').select('id, title, ccli_number')), 20000, { data: [] })
       existing = data || []
     } catch { /* offline: duplicates within the batch are still caught */ }
 
     const read = []
     for (const c of charts) {
-      read.push(await readChart(c))
+      read.push(await withTimeout(readChart(c), 90000,
+        { ...c, status: 'error', message: 'Reading this chart took too long. Check your connection and try again.' }))
       setProgress({ done: read.length, total: charts.length })
     }
     const marked = markDuplicates(read, existing)
