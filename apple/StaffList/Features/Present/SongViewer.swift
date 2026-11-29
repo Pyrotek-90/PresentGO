@@ -92,7 +92,8 @@ struct SongLayout {
     private static func font(_ kind: Kind, chart: Bool, size: CGFloat = 100) -> UIFont {
         switch kind {
         case .header: return .systemFont(ofSize: size * 0.72, weight: .bold)
-        case .chords, .lyric: return chart ? .monospacedSystemFont(ofSize: size, weight: .semibold) : .systemFont(ofSize: size, weight: .semibold)
+        case .chords: return .monospacedSystemFont(ofSize: size, weight: .heavy)
+        case .lyric: return chart ? .monospacedSystemFont(ofSize: size, weight: .semibold) : .systemFont(ofSize: size, weight: .semibold)
         }
     }
 
@@ -517,7 +518,7 @@ struct SongViewer: View {
                 .frame(minHeight: f * 1.32)
         case .chords:
             Text(line.text)
-                .font(.system(size: f, weight: .semibold, design: .monospaced))
+                .font(.system(size: f, weight: .heavy, design: .monospaced))   // chords in bold
                 .foregroundStyle(Theme.accentLight)
                 .lineLimit(1).fixedSize(horizontal: true, vertical: false)   // same size as every other line
                 .frame(minHeight: f * 1.32)
