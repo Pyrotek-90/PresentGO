@@ -271,6 +271,7 @@ function alignChords(chordRow, lyricRow) {
 const fixKerning = t => t.replace(/\b([B-HJ-Z]) (?=[a-z]{2,})/g, '$1').replace(/\bw (?=ith\b)/g, 'w')
 
 const normTitle = s => (s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+const isRunningTitle = (t, title) => t === title || (t.startsWith(title + ' ') && /^(cont|continued|page|pg|p|\d+)\b/.test(t.slice(title.length + 1)))
 
 export async function readPdfChart(file) {
   const pdfjs = await loadPdfjs()
@@ -359,7 +360,9 @@ export function chartFromTextItems(pages) {
     const t = r.text.trim()
     if (PAGE_NO_RE.test(t)) return false
     if (r.page === 1) return true
-    if (titleKey && normTitle(t).startsWith(titleKey)) return false
+    // Only the title itself repeated ("Jehovah", "Jehovah (cont.)", "Jehovah - page 2"), never a
+    // lyric that starts with the title's word ("Jehovah Nissi fight your battles").
+    if (titleKey && isRunningTitle(normTitle(t), titleKey)) return false
     return !/^(key|tempo|time|bpm)\b\s*[:\u2013\u2014-]?\s*\S+(\s*[|·,]\s*(key|tempo|time|bpm)\b.*)?$/i.test(t)
   })
 
@@ -392,6 +395,12 @@ export function chartFromTextItems(pages) {
 
     const h = t.match(SECTION_RE)
     if (h) { open(titleCase(`${h[1]}${h[2] ? ' ' + h[2] : ''}`.toLowerCase())); continue }
+    // Two names for one section: "TURNAROUND / OUTRO", "Tag / Ending".
+    const both = t.split(/\s*\/\s*/)
+    if (both.length === 2 && both.every(x => SECTION_RE.test(x))) {
+      open(both.map(x => { const m = x.match(SECTION_RE); return titleCase(`${m[1]}${m[2] ? ' ' + m[2] : ''}`.toLowerCase()) }).join(' / '))
+      continue
+    }
     const hp = t.match(SECTION_PREFIX_RE)
     if (hp && isChordRow(hp[3])) {
       open(titleCase(`${hp[1]}${hp[2] ? ' ' + hp[2] : ''}`.toLowerCase()))

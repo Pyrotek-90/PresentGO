@@ -38,6 +38,9 @@ export default async function handler(req, res) {
   if (bytes.subarray(0, 5).toString('latin1') !== '%PDF-') return res.status(400).json({ error: "That file isn't a PDF." })
 
   try {
+    // Load pdf.js's worker code in this process. Importing it by name also makes Vercel ship the
+    // file with the function; without it every import failed with "Setting up fake worker failed".
+    if (!globalThis.pdfjsWorker) globalThis.pdfjsWorker = await import('pdfjs-dist/legacy/build/pdf.worker.mjs')
     const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
     const doc = await pdfjs.getDocument({
       data: new Uint8Array(bytes), useSystemFonts: false, isEvalSupported: false, disableFontFace: true,
