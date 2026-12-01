@@ -11,7 +11,8 @@ const MAX_PDF_BYTES = 20 * 1024 * 1024
 const ext = name => (name.match(/\.([a-z0-9]+)$/i)?.[1] || '').toLowerCase()
 export const normTitle = s => (s || '').toLowerCase().replace(/\(.*?\)/g, '').replace(/[^a-z0-9]+/g, ' ').trim()
 
-export { parseFilename } from './songFilename.js'
+import { parseFilename } from './songFilename.js'
+export { parseFilename }
 
 export function fileKind(file) {
   const e = ext(file.name)
@@ -96,8 +97,8 @@ async function readPdfOnServer(file) {
 }
 
 export async function readChart(entry) {
-  const fromName = parseFilename(entry.file.name)
   try {
+    const fromName = parseFilename(entry.file.name)
     let parsed
     if (entry.kind === 'pdf') {
       parsed = await readPdfOnServer(entry.file)

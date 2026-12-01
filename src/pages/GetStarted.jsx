@@ -154,8 +154,9 @@ export default function GetStarted() {
 
     const read = []
     for (const c of charts) {
-      read.push(await withTimeout(readChart(c), 90000,
-        { ...c, status: 'error', message: 'Reading this chart took too long. Check your connection and try again.' }))
+      read.push(await withTimeout(
+        readChart(c).catch(() => ({ ...c, status: 'error', message: 'Could not read this file.' })),
+        90000, { ...c, status: 'error', message: 'Reading this chart took too long. Check your connection and try again.' }))
       setProgress({ done: read.length, total: charts.length })
     }
     const marked = markDuplicates(read, existing)
