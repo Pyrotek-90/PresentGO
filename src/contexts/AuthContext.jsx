@@ -53,13 +53,9 @@ export function AuthProvider({ children }) {
       provider: 'google',
       options: {
         redirectTo: window.location.origin,
-        // Request Google API scopes needed across the app:
-        // - drive.readonly  → import documents / presentations from Drive
-        // - photoslibrary.readonly → import images into Loops from Google Photos
-        scopes: [
-          'https://www.googleapis.com/auth/drive.readonly',
-          'https://www.googleapis.com/auth/photoslibrary.readonly',
-        ].join(' '),
+        // Basic sign-in only (name, email, photo). Asking for Drive or Photos access made Google
+        // show "Google hasn't verified this app" to everyone; nothing in the app used them.
+        queryParams: { prompt: 'select_account' },
       },
     })
 
