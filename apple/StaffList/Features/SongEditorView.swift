@@ -59,6 +59,7 @@ struct SongEditorView: View {
     @State private var showImporter = false
     @State private var showLyricSearch = false
     @State private var showYouTubeSearch = false
+    @State private var showOtherKeys = false
     @State private var confirmDelete = false
     @State private var aiWorking: String?
     @State private var note: String?
@@ -435,49 +436,114 @@ struct SongEditorView: View {
 
     // MARK: - 5 Details
 
+    /// A field with its name above it, small and grey.
+    private func labeled<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title).font(.caption).foregroundStyle(.secondary)
+            content()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 2)
+    }
+
     private var detailsStep: some View {
         Form {
             Section {
-                Picker("Key", selection: $key) {
-                    Text("None").tag("")
-                    ForEach(key.isEmpty || MusicKeys.all.contains(key) ? MusicKeys.all : [key] + MusicKeys.all, id: \.self) {
-                        Text(Song.shortKey($0)).tag($0)
+                // Key · Tempo · CCLI # on one line; writers and copyright below. Each field labelled.
+                HStack(alignment: .top, spacing: 14) {
+                    labeled("Key") {
+                        Menu {
+                            Picker("Key", selection: $key) {
+                                Text("None").tag("")
+                                ForEach(key.isEmpty || MusicKeys.all.contains(key) ? MusicKeys.all : [key] + MusicKeys.all, id: \.self) {
+                                    Text(Song.shortKey($0)).tag($0)
+                                }
+                            }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text(key.isEmpty ? "None" : Song.shortKey(key)).foregroundStyle(key.isEmpty ? .secondary : .primary)
+                                Image(systemName: "chevron.up.chevron.down").font(.caption2).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .frame(width: 80, alignment: .leading)
+                    labeled("Tempo (BPM)") { TextField("e.g. 72", text: $bpm).keyboardType(.numberPad) }
+                        .frame(width: 110, alignment: .leading)
+                    labeled("CCLI Song #") { TextField("e.g. 1234567", text: $ccli).keyboardType(.numberPad) }
+                }
+                labeled("Writers") { TextField("e.g. Matt Crocker, Scott Ligertwood", text: $author) }
+                labeled("Copyright") { TextField("© year, publisher", text: $copyright) }
+            } header: {
+                HStack {
+                    Text("Song")
+                    Spacer()
+                    if isPro {
+                        if aiWorking != nil { ProgressView().controlSize(.small) }
+                        Button { Task { await lookUp(silent: false) } } label: {
+                            Label("Look Up Key, Tempo & Writers", systemImage: "sparkle.magnifyingglass")
+                        }
+                        .disabled(title.isEmpty || aiWorking != nil)
                     }
                 }
-                TextField("Tempo (BPM)", text: $bpm).keyboardType(.numberPad)
-                TextField("CCLI Song #", text: $ccli).keyboardType(.numberPad)
-                TextField("Writers", text: $author)
-                TextField("Copyright", text: $copyright)
-                if isPro {
-                    Button { Task { await lookUp(silent: false) } } label: {
-                        HStack { Label("Look Up Key, Tempo & Writers", systemImage: "sparkle.magnifyingglass"); if aiWorking != nil { Spacer(); ProgressView() } }
-                    }
-                    .disabled(title.isEmpty || aiWorking != nil)
-                }
-            } header: { Text("Song") }
+                .buttonStyle(.chipSmall)
+            }
 
             if !key.isEmpty {
                 Section {
-                    NavigationLink {
-                        KeyListPicker(original: key, selected: $otherKeys)
-                    } label: {
-                        LabeledContent("Other Keys", value: otherKeys.isEmpty ? "None" : otherKeys.sorted().map(Song.shortKey).joined(separator: ", "))
+                    // Other keys and the preferred key side by side.
+                    HStack(alignment: .top, spacing: 14) {
+                        labeled("Other Keys") {
+                            Button { showOtherKeys = true } label: {
+                                HStack(spacing: 4) {
+                                    Text(otherKeys.isEmpty ? "None" : otherKeys.sorted().map(Song.shortKey).joined(separator: ", "))
+                                        .foregroundStyle(otherKeys.isEmpty ? .secondary : .primary)
+                                    Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.secondary)
+                                }
+                            }
+                            .buttonStyle(.borderless)
+                        }
+                        labeled("Preferred Key") {
+                            Menu {
+                                Picker("Preferred Key", selection: $preferredKey) {
+                                    Text("Song's key").tag("")
+                                    ForEach([key] + otherKeys.sorted(), id: \.self) { Text(Song.shortKey($0)).tag($0) }
+                                }
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Text(preferredKey.isEmpty ? "Song's key" : Song.shortKey(preferredKey))
+                                    Image(systemName: "chevron.up.chevron.down").font(.caption2).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                        .frame(width: 130, alignment: .leading)
                     }
                     ForEach([key] + otherKeys.sorted(), id: \.self) { k in
-                        LabeledContent(Song.shortKey(k)) {
-                            TextField("Note, e.g. Male key", text: Binding(get: { keyNotes[k] ?? "" }, set: { keyNotes[k] = $0 }))
-                                .multilineTextAlignment(.trailing)
+                        labeled("Note for \(Song.shortKey(k))") {
+                            TextField("e.g. Male key", text: Binding(get: { keyNotes[k] ?? "" }, set: { keyNotes[k] = $0 }))
                         }
-                    }
-                    Picker("Preferred Key", selection: $preferredKey) {
-                        Text("Song's key").tag("")
-                        ForEach([key] + otherKeys.sorted(), id: \.self) { Text(Song.shortKey($0)).tag($0) }
                     }
                 } header: { Text("Keys") } footer: { Text("Other keys show first when choosing a key for a set. Notes say who each key is for.") }
             }
 
             Section {
-                Toggle("Add to Rotation List", isOn: $rotation)
+                // Language and the Rotation List on one line.
+                HStack(alignment: .bottom, spacing: 14) {
+                    labeled("Language") {
+                        Menu {
+                            Picker("Language", selection: $language) {
+                                Text("Not set").tag("")
+                                ForEach(Self.languages + (language.isEmpty || Self.languages.contains(language) ? [] : [language]), id: \.self) { Text($0).tag($0) }
+                            }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text(language.isEmpty ? "Not set" : language).foregroundStyle(language.isEmpty ? .secondary : .primary)
+                                Image(systemName: "chevron.up.chevron.down").font(.caption2).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    Spacer()
+                    Toggle("Rotation List", isOn: $rotation).fixedSize()
+                }
                 chips("Themes", options: songThemes, selected: $themes)
                 chips("Occasion", options: Self.occasionList + occasions.filter { !Self.occasionList.contains($0) }.sorted(), selected: $occasions)
                 HStack {
@@ -488,15 +554,13 @@ struct SongEditorView: View {
                     }
                     .disabled(customOccasion.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
-                Picker("Language", selection: $language) {
-                    Text("Not set").tag("")
-                    ForEach(Self.languages + (language.isEmpty || Self.languages.contains(language) ? [] : [language]), id: \.self) { Text($0).tag($0) }
-                }
             } header: { Text("Song Library") } footer: { Text("Occasion songs are left out of the library's default view.") }
 
             Section {
-                TextField("YouTube link", text: $youtube)
-                    .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                labeled("Link") {
+                    TextField("https://youtube.com/…", text: $youtube)
+                        .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                }
             } header: {
                 HStack(spacing: 8) {
                     Text("YouTube")
@@ -516,6 +580,7 @@ struct SongEditorView: View {
                 Section { Button("Delete Song", role: .destructive) { confirmDelete = true } }
             }
         }
+        .navigationDestination(isPresented: $showOtherKeys) { KeyListPicker(original: key, selected: $otherKeys) }
     }
 
     private func chips(_ title: String, options: [String], selected: Binding<Set<String>>) -> some View {
