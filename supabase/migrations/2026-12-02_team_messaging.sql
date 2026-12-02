@@ -134,9 +134,9 @@ create or replace function public.my_request_details(p_assignment uuid)
 returns table (assignment_id uuid, status text, position_name text, set_id uuid, set_name text,
                service_date date, service_time time, venue text, team_name text, leader text, invited_at timestamptz)
 language sql security definer set search_path = public as $$
-  select a.id, a.status, p.name, s.id, s.name, s.service_date, s.service_time,
+  select a.id, a.status::text, p.name::text, s.id, s.name::text, s.service_date::date, s.service_time::time,
          nullif(concat_ws(', ', nullif(s.venue_name, ''), nullif(s.location_address, ''), nullif(s.location_details, '')), ''),
-         c.name,
+         c.name::text,
          (select coalesce(nullif(trim(u.raw_user_meta_data->>'full_name'), ''), split_part(u.email, '@', 1)) from auth.users u where u.id = s.user_id),
          a.invited_at
     from public.set_assignments a
