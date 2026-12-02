@@ -11,7 +11,7 @@ export default async function handler(req, res) {
 
   try {
     const url = new URL('https://www.googleapis.com/youtube/v3/search')
-    url.search = new URLSearchParams({ part: 'snippet', type: 'video', maxResults: '5', videoEmbeddable: 'true', q, key }).toString()
+    url.search = new URLSearchParams({ part: 'snippet', type: 'video', maxResults: '15', videoEmbeddable: 'true', q, key }).toString()
     const r = await fetch(url, { signal: AbortSignal.timeout(6000) })
     const json = await r.json()
     if (!r.ok) return res.status(502).json({ error: json?.error?.message || 'YouTube search failed' })
@@ -19,7 +19,7 @@ export default async function handler(req, res) {
       id: i.id?.videoId,
       title: decode(i.snippet?.title),
       channel: decode(i.snippet?.channelTitle),
-      thumbnail: i.snippet?.thumbnails?.default?.url,
+      thumbnail: i.snippet?.thumbnails?.medium?.url || i.snippet?.thumbnails?.default?.url,
     })).filter(v => v.id)
     return res.json({ results })
   } catch (err) {

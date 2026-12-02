@@ -114,7 +114,7 @@ struct YouTubeSearchSheet: View {
                 } label: {
                     HStack(spacing: 12) {
                         AsyncImage(url: URL(string: v.thumbnail ?? "")) { $0.resizable().scaledToFill() } placeholder: { Color.secondary.opacity(0.2) }
-                            .frame(width: 96, height: 54).clipShape(RoundedRectangle(cornerRadius: 6))
+                            .frame(width: 128, height: 72).clipShape(RoundedRectangle(cornerRadius: 6))
                         VStack(alignment: .leading, spacing: 2) {
                             Text(v.title ?? "Video").font(.subheadline.weight(.medium)).lineLimit(2)
                             if let c = v.channel { Text(c).font(.caption).foregroundStyle(.secondary) }
@@ -134,7 +134,7 @@ struct YouTubeSearchSheet: View {
                 defer { loading = false }
                 do {
                     results = try await StaffListAPI.shared.post("youtube-search", Request(q: query), as: Reply.self).results
-                    if results.isEmpty { message = "Nothing found. Paste a YouTube link instead." }
+                    if results.isEmpty { message = "Nothing found for \"\(query)\". Paste a YouTube link instead." }
                 } catch let e as APIError where e.status == 501 {
                     message = "YouTube search isn't set up. Paste a YouTube link instead."
                 } catch {

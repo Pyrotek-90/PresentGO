@@ -28,8 +28,8 @@ export function normaliseKey(k) {
 }
 
 // New slides from the lyrics, in the song's previous section order if every section still exists.
-export function rebuildSlides(rawLyrics, linesPer, previousSlides, arrangement) {
-  const fresh = buildSongSlides(rawLyrics, linesPer)
+export function rebuildSlides(rawLyrics, linesPer, previousSlides, arrangement, sectionLines) {
+  const fresh = buildSongSlides(rawLyrics, linesPer, sectionLines)
   if (Array.isArray(arrangement) && arrangement.length) {
     const available = new Set(songSections({ slides: fresh }).order)
     const order = arrangement.map(String).filter(label => available.has(label))
@@ -75,14 +75,17 @@ export default async function handler(req, res) {
   }
 
   const arrangement = Array.isArray(b.arrangement) ? b.arrangement.slice(0, 100) : null
-  const lyricsChanged = !existing || arrangement || existing.raw_lyrics !== rawLyrics || existing.lines_per_slide !== linesPer
+  // Lines per slide for single sections (Slides step), e.g. { Chorus: 4 }.
+  const sectionLines = metadata.section_lines && typeof metadata.section_lines === 'object' ? metadata.section_lines : {}
+  const sectionLinesChanged = JSON.stringify(sectionLines) !== JSON.stringify(existing?.metadata?.section_lines || {})
+  const lyricsChanged = !existing || arrangement || sectionLinesChanged || existing.raw_lyrics !== rawLyrics || existing.lines_per_slide !== linesPer
   const payload = {
     title,
     artist: str(b.artist, 300).trim(),
     ccli_number: str(b.ccli_number, 40).trim(),
     raw_lyrics: rawLyrics,
     lines_per_slide: linesPer,
-    slides: lyricsChanged ? rebuildSlides(rawLyrics, linesPer, existing?.slides, arrangement) : existing.slides,
+    slides: lyricsChanged ? rebuildSlides(rawLyrics, linesPer, existing?.slides, arrangement, sectionLines) : existing.slides,
     metadata,
   }
 

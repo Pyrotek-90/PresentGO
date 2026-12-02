@@ -29,6 +29,7 @@ struct SongEditorView: View {
     @State private var language: String
     // Step 2
     @State private var linesPerSlide: Int
+    @State private var sectionLines: [String: Int]
     @State private var preview: [Slide] = []
     @State private var translations: [Translation]
     @State private var translationsTouched = false
@@ -80,6 +81,7 @@ struct SongEditorView: View {
         _lyrics = State(initialValue: song?.rawLyrics ?? "")
         _language = State(initialValue: m?.language ?? "")
         _linesPerSlide = State(initialValue: song?.linesPerSlide ?? 2)
+        _sectionLines = State(initialValue: song?.metadata?.sectionLines ?? [:])
         _translations = State(initialValue: m?.translations ?? [])
         _slideTranslation = State(initialValue: m?.slideTranslation ?? "")
         _order = State(initialValue: slideSequence(song?.slides))
@@ -223,7 +225,8 @@ struct SongEditorView: View {
     }
 
     @ViewBuilder private var aiTools: some View {
-        Button { Task { await cleanUp() } } label: { Label("Smart Cleanup", systemImage: "wand.and.stars") }
+        Button { Task { await cleanUp() } } label: { Label("Cleanup", systemImage: "wand.and.stars") }
+            .accessibilityLabel("Smart Cleanup")
             .disabled(lyrics.isEmpty || aiWorking != nil)
         Button { Task { await translate() } } label: { Label("Translate", systemImage: "character.book.closed") }
             .disabled(lyrics.isEmpty || aiWorking != nil)
@@ -234,35 +237,34 @@ struct SongEditorView: View {
             Section {
                 TextField("Song title", text: $title).font(.title3.weight(.semibold))
                 TextField("Artist", text: $artist)
+            } header: {
+                // Find the words first: search for the lyrics, or import a chart.
+                HStack(spacing: 8) {
+                    Spacer()
+                    searchImportTools
+                }
+                .buttonStyle(.chipSmall)
             }
             Section {
-                // One compact row of tools (wraps to two on a narrow phone), no divider.
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 8) { searchImportTools; if isPro { aiTools }; Spacer(minLength: 0) }
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(spacing: 8) { searchImportTools }
-                        if isPro { HStack(spacing: 8) { aiTools } }
-                    }
-                }
-                .buttonStyle(.chip)
                 if let aiWorking {
                     HStack(spacing: 6) { ProgressView().controlSize(.small); Text(aiWorking).font(.caption).foregroundStyle(.secondary) }
                 }
-            }
-            Section {
                 TextEditor(text: $lyrics)
                     .frame(minHeight: 360)
                     .autocorrectionDisabled()
             } header: {
-                HStack {
+                HStack(spacing: 8) {
                     Text("Lyrics")
                     Spacer()
+                    if isPro { aiTools }
                     Menu {
                         ForEach(Self.sections, id: \.self) { s in Button(s) { insertSection(s) } }
                     } label: {
-                        Label("Insert Section", systemImage: "plus").font(.caption.weight(.semibold)).textCase(nil)
+                        Label("Insert Section", systemImage: "plus")
                     }
+                    .menuStyle(.button)
                 }
+                .buttonStyle(.chipSmall)
             } footer: {
                 Text("Put each section label on its own line in brackets, e.g. [Verse 1], [Chorus]. Song lyrics are protected by copyright — check your church's license at ccli.com.")
             }
@@ -282,6 +284,7 @@ struct SongEditorView: View {
         Form {
             Section {
                 Stepper("\(linesPerSlide) line\(linesPerSlide == 1 ? "" : "s") per slide", value: $linesPerSlide, in: 1...8)
+                    .onChange(of: linesPerSlide) { sectionLines = sectionLines.filter { $0.value != linesPerSlide } }
                 if !translations.isEmpty {
                     Picker("Translation on slides", selection: $slideTranslation) {
                         Text("None").tag("")
@@ -289,26 +292,34 @@ struct SongEditorView: View {
                     }
                 }
             }
-            Section("Preview") {
-                if preview.isEmpty {
-                    Text("Add lyrics to see the slides.").foregroundStyle(.secondary)
-                } else {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), spacing: 10)], spacing: 10) {
-                        ForEach(Array(preview.enumerated()), id: \.offset) { _, s in
-                            SlideView(slide: PresentSlide(type: "song", itemId: nil, itemTitle: nil, lines: s.lines, subs: nil,
-                                                          label: s.label, sectionLabel: nil, title: nil, subtitle: nil, image: nil),
+            // One group per section, each with its own lines per slide (like the web's Slides step).
+            if preview.isEmpty {
+                Section { Text("Add lyrics to see the slides.").foregroundStyle(.secondary) }
+            }
+            ForEach(sectionGroups, id: \.label) { g in
+                Section {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 180), spacing: 10)], spacing: 10) {
+                        ForEach(Array(g.slides.enumerated()), id: \.offset) { _, sl in
+                            SlideView(slide: PresentSlide(type: "song", itemId: nil, itemTitle: nil, lines: sl.lines, subs: nil,
+                                                          label: nil, sectionLabel: nil, title: nil, subtitle: nil, image: nil),
                                       fit: previewFit)
                                 .clipShape(RoundedRectangle(cornerRadius: 8))
-                                .overlay(alignment: .topLeading) {
-                                    if let l = s.label {
-                                        Text(l.uppercased()).font(.system(size: 9, weight: .semibold))
-                                            .foregroundStyle(Color(white: 0.62)).padding(4)
-                                            .background(.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 3)).padding(4)
-                                    }
-                                }
                         }
                     }
                     .padding(.vertical, 6)
+                } header: {
+                    HStack(spacing: 8) {
+                        Text(g.label)
+                        Text("\(g.slides.count) slide\(g.slides.count == 1 ? "" : "s")").textCase(nil).foregroundStyle(.tertiary)
+                        Spacer()
+                        Text("Lines").textCase(nil)
+                        ForEach(1...4, id: \.self) { n in
+                            let on = (sectionLines[g.label] ?? linesPerSlide) == n
+                            Button("\(n)") { setLines(n, for: g.label) }
+                                .buttonStyle(ChipButtonStyle(prominent: on, small: true))
+                                .accessibilityLabel("\(n) line\(n == 1 ? "" : "s") per slide")
+                        }
+                    }
                 }
             }
             Section {
@@ -334,7 +345,7 @@ struct SongEditorView: View {
                 Text("Same [Section] labels and one line per lyric line, so each translation line shows under its lyric line.")
             }
         }
-        .task(id: "\(lyrics.hashValue)-\(linesPerSlide)") { await loadPreview() }
+        .task(id: "\(lyrics.hashValue)-\(linesPerSlide)-\(sectionLines.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined())") { await loadPreview() }
     }
 
     private var previewFit: SlideFit {
@@ -342,13 +353,29 @@ struct SongEditorView: View {
                                            label: nil, sectionLabel: nil, title: nil, subtitle: nil, image: nil) })
     }
 
-    private struct SlidesRequest: Encodable { let raw_lyrics: String; let lines_per_slide: Int }
+    /// The preview's slides by section: a section starts at a slide with a label.
+    private var sectionGroups: [(label: String, slides: [Slide])] {
+        var out: [(label: String, slides: [Slide])] = []
+        for sl in preview {
+            if let l = sl.label, !l.isEmpty { out.append((l, [sl])) }
+            else if out.isEmpty { out.append(("Song", [sl])) }
+            else { out[out.count - 1].slides.append(sl) }
+        }
+        return out
+    }
+
+    /// A section's own lines per slide; the song-wide number clears it.
+    private func setLines(_ n: Int, for label: String) {
+        if n == linesPerSlide { sectionLines[label] = nil } else { sectionLines[label] = n }
+    }
+
+    private struct SlidesRequest: Encodable { let raw_lyrics: String; let lines_per_slide: Int; let section_lines: [String: Int] }
     private struct SlidesReply: Decodable { let slides: [Slide] }
 
     private func loadPreview() async {
         try? await Task.sleep(for: .milliseconds(300))
         guard !Task.isCancelled, !lyrics.isEmpty else { preview = []; return }
-        if let r = try? await StaffListAPI.shared.post("songs/slides", SlidesRequest(raw_lyrics: lyrics, lines_per_slide: linesPerSlide), as: SlidesReply.self) {
+        if let r = try? await StaffListAPI.shared.post("songs/slides", SlidesRequest(raw_lyrics: lyrics, lines_per_slide: linesPerSlide, section_lines: sectionLines), as: SlidesReply.self) {
             preview = r.slides
         }
     }
@@ -375,27 +402,24 @@ struct SongEditorView: View {
     private var chordsStep: some View {
         Form {
             Section {
-                HStack(spacing: 10) {
-                    Button("Start from Lyrics", systemImage: "text.badge.plus") { Task { await chartFromLyrics(replace: true) } }
-                        .disabled(lyrics.isEmpty)
-                    Button("Match to Lyrics", systemImage: "arrow.triangle.2.circlepath") { Task { await chartFromLyrics(replace: false) } }
-                        .disabled(lyrics.isEmpty || chart.isEmpty)
-                    Spacer()
-                }
-                .buttonStyle(.chip)
-            } footer: {
-                Text("Start from Lyrics lays out every lyric line so you can type chords above it. Match to Lyrics keeps your chords and updates the lyric lines.")
-            }
-            Section {
                 TextEditor(text: $chart)
                     .font(.system(.callout, design: .monospaced))
                     .frame(minHeight: 420)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
             } header: {
-                Text("Chord Chart")
+                HStack(spacing: 8) {
+                    Text("Chord Chart")
+                    Spacer()
+                    Button { Task { await chartFromLyrics(replace: true) } } label: { Label("Start from Lyrics", systemImage: "text.badge.plus") }
+                        .disabled(lyrics.isEmpty)
+                    Button { Task { await chartFromLyrics(replace: false) } } label: { Label("Match", systemImage: "arrow.triangle.2.circlepath") }
+                        .disabled(lyrics.isEmpty || chart.isEmpty)
+                        .accessibilityLabel("Match to Lyrics")
+                }
+                .buttonStyle(.chipSmall)
             } footer: {
-                Text("Chords on the line above each lyric line, e.g.\n   G           D/F#\nAmazing grace how sweet the sound")
+                Text("Start from Lyrics lays out every lyric line so you can type chords above it. Match keeps your chords and updates the lyric lines.\n\nChords go on the line above each lyric line, e.g.\n   G           D/F#\nAmazing grace how sweet the sound")
             }
         }
     }
@@ -473,15 +497,20 @@ struct SongEditorView: View {
             Section {
                 TextField("YouTube link", text: $youtube)
                     .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                HStack {
-                    Button("Find on YouTube", systemImage: "magnifyingglass") { showYouTubeSearch = true }
-                        .disabled(title.isEmpty)
+            } header: {
+                HStack(spacing: 8) {
+                    Text("YouTube")
                     Spacer()
                     if let url = URL(string: youtube), youtube.contains("youtu") {
                         Link(destination: url) { Label("Play", systemImage: "play.fill") }
                     }
+                    Button { showYouTubeSearch = true } label: { Label("Find on YouTube", systemImage: "magnifyingglass") }
+                        .disabled(title.isEmpty)
                 }
-            } header: { Text("YouTube") }
+                .buttonStyle(.chipSmall)
+            } footer: {
+                Text("Finds the song by its title and artist. Pick a video to save its link.")
+            }
 
             if song != nil {
                 Section { Button("Delete Song", role: .destructive) { confirmDelete = true } }
@@ -620,6 +649,11 @@ struct SongEditorView: View {
         m["author"] = .string(author)
         m["copyright"] = .string(copyright)
         m["youtube_url"] = .string(youtube.trimmingCharacters(in: .whitespaces))
+        // Only sections that are still in the lyrics.
+        let present = Set(lyricSections(lyrics))
+        var lines: JSONObject = [:]
+        for (k, v) in sectionLines where present.contains(k) && v != linesPerSlide { lines[k] = .integer(v) }
+        m["section_lines"] = .object(lines)
         m["themes"] = .array(themes.sorted().map { AnyJSON.string($0) })
         m["occasions"] = .array(occasions.sorted().map { AnyJSON.string($0) })
         m["rotation"] = .bool(rotation)

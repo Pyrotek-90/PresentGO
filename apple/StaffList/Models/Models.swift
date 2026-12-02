@@ -64,10 +64,13 @@ struct SongMetadata: Codable, Hashable, Sendable {
     var occasions: [String]?
     var rotation: Bool?
     var keyNotes: [String: String]?
+    /// Lines per slide for single sections (Slides step), e.g. ["Chorus": 4].
+    var sectionLines: [String: Int]?
 
     enum CodingKeys: String, CodingKey {
         case key, bpm, author, copyright, translations, language, themes, occasions, rotation
         case keyNotes = "key_notes"
+        case sectionLines = "section_lines"
         case slideTranslation = "slide_translation"
         case originalKey = "original_key"
         case chordChart = "chord_chart"
@@ -94,6 +97,7 @@ struct SongMetadata: Codable, Hashable, Sendable {
         occasions = try? c.decodeIfPresent([String].self, forKey: .occasions)
         rotation = try? c.decodeIfPresent(Bool.self, forKey: .rotation)
         keyNotes = try? c.decodeIfPresent([String: String].self, forKey: .keyNotes)
+        sectionLines = try? c.decodeIfPresent([String: Int].self, forKey: .sectionLines)
         if let list = try? c.decodeIfPresent([String].self, forKey: .themes) {
             themes = list
         } else if let text = try? c.decodeIfPresent(String.self, forKey: .themes) {

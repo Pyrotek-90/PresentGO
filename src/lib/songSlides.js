@@ -19,7 +19,8 @@ function sectionSlides(label, rawLines, lps) {
   return out
 }
 
-export function buildSongSlides(rawLyrics, linesPerSlide = 2) {
+// `sectionLines` sets a section's own lines per slide, e.g. { Chorus: 4 }; others use linesPerSlide.
+export function buildSongSlides(rawLyrics, linesPerSlide = 2, sectionLines = {}) {
   const sections = []
   let label = null
   let buffer = []
@@ -41,7 +42,8 @@ export function buildSongSlides(rawLyrics, linesPerSlide = 2) {
   for (const sec of sections) {
     if (seen.has(sec.label)) continue
     seen.add(sec.label)
-    slides.push(...sectionSlides(sec.label, sec.lines, linesPerSlide))
+    const own = parseInt(sectionLines?.[sec.label], 10)
+    slides.push(...sectionSlides(sec.label, sec.lines, own >= 1 && own <= 8 ? own : linesPerSlide))
   }
   return slides
 }

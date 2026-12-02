@@ -137,6 +137,11 @@ struct ChipButtonStyle: ButtonStyle {
     var small = false
     @Environment(\.isEnabled) private var enabled
 
+    init(prominent: Bool = false, small: Bool = false) {
+        self.prominent = prominent
+        self.small = small
+    }
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .labelStyle(ChipLabelStyle())

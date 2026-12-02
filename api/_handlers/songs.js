@@ -70,7 +70,7 @@ const actions = {
   },
 
   slides(body) {
-    return [200, { slides: buildSongSlides(str(body.raw_lyrics), linesPerSlide(body.lines_per_slide)) }]
+    return [200, { slides: buildSongSlides(str(body.raw_lyrics), linesPerSlide(body.lines_per_slide), body.section_lines || {}) }]
   },
 
   chart(body) {
