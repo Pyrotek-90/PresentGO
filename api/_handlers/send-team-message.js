@@ -1,7 +1,7 @@
 import { checkPaid } from '../_lib/plan.js'
 
-// Emails a message from the worship leader to team members who don't have a StaffList account yet
-// (members with an account get it in the app). Uses Resend like send-invites.
+// Emails a message from the worship leader to the chosen team members (they also get it in the app's
+// Notifications through the send_team_message database function). One-way, do-not-reply email via Resend.
 // The caller's own Supabase login is used for the database read, so row-level security limits it to their team.
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
@@ -48,12 +48,12 @@ export default async function handler(req, res) {
   <div style="max-width:520px;margin:0 auto;background:#fff;border-radius:12px;padding:28px">
     <p style="margin:0 0 16px;font-size:16px">Hi ${esc(first)},</p>
     <p style="margin:0 0 16px;font-size:16px;line-height:1.5;white-space:pre-wrap">${esc(message)}</p>
-    <p style="margin:20px 0 0;font-size:12px;color:#a1a1aa">From ${esc(leader)} via StaffList. Reply to this email to reach ${esc(leader)}.</p>
+    <p style="margin:20px 0 0;font-size:12px;color:#a1a1aa">From ${esc(leader)} via StaffList. This mailbox isn't monitored, so replies won't be seen. You can also read this message in the StaffList app under Notifications.</p>
   </div></body></html>`
       const mail = await fetch('https://api.resend.com/emails', {
         method: 'POST',
         headers: { Authorization: `Bearer ${resendKey}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ from, to: [m.email], subject: subject || `Message from ${leader}`, html, text: `Hi ${first},\n\n${message}\n\n— ${leader}`, ...(user.email ? { reply_to: user.email } : {}) }),
+        body: JSON.stringify({ from, to: [m.email], subject: subject || `Message from ${leader}`, html, text: `Hi ${first},\n\n${message}\n\n— ${leader}\n\n(Sent via StaffList. This mailbox isn't monitored.)` }),
         signal: AbortSignal.timeout(10000),
       })
       if (!mail.ok) { console.error('resend', mail.status, await mail.text().catch(() => '')); failed.push(m.id); continue }

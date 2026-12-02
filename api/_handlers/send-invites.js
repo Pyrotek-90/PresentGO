@@ -69,7 +69,7 @@ function setRequestEmail({ member, position, set, link, inviter, team }) {
     </table>
     <p style="margin:0 0 8px;font-size:15px">Can you make it?</p>
     ${btn(`${link}?r=accepted`, 'Accept', '#16a34a')}${btn(`${link}?r=declined`, 'Decline', '#dc2626')}
-    <p style="margin:20px 0 0;font-size:12px;color:#a1a1aa">Sent with StaffList for ${esc(team.name)}. Reply to this email to reach ${esc(inviter)}.</p>`)
+    <p style="margin:20px 0 0;font-size:12px;color:#a1a1aa">Sent with StaffList for ${esc(team.name)}. This mailbox isn't monitored — please answer with the buttons above or in the StaffList app${team.contact ? `, or contact ${esc(team.contact)}` : ''}.</p>`)
   const text = [
     teamLine(team), '', `Hi ${first},`, '', `${inviter} has asked you to serve as ${position.name} for ${set.name}.`, '',
     ...rows.map(([k, v]) => `${k}: ${v}`),
@@ -96,7 +96,7 @@ function joinEmail({ member, link, inviter, team, requests }) {
     ${reqHtml}
     ${btn(`${link}?r=accepted`, 'Join the team', '#0e7490')}${btn(`${link}?r=declined`, 'No thanks', '#71717a')}
     <p style="margin:20px 0 0;font-size:13px;color:#52525b;line-height:1.5">Once you join, you'll get set requests by email${requests.length ? ' (and can answer the ones above right away)' : ''}. Sign in to StaffList with this email address to see your sets, charts and lyrics.</p>
-    <p style="margin:12px 0 0;font-size:12px;color:#a1a1aa">Sent with StaffList. Reply to this email to reach ${esc(inviter)}.</p>`)
+    <p style="margin:12px 0 0;font-size:12px;color:#a1a1aa">Sent with StaffList. This mailbox isn't monitored — please use the buttons above${team.contact ? ` or contact ${esc(team.contact)}` : ''}.</p>`)
   const text = [
     `Hi ${first},`, '', `${inviter} has invited you to join ${team.name}${team.church ? ` at ${team.church}` : ''} on StaffList.`,
     team.welcome ? `\n${team.welcome}\n` : '',
@@ -114,7 +114,8 @@ export default async function handler(req, res) {
   const anon = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY
   const resendKey = process.env.RESEND_API_KEY
   const from = process.env.EMAIL_FROM
-  if (!resendKey || !from) return res.status(501).json({ error: 'not_configured' })
+  // Without email set up, requests and invitations still go out as in-app notifications.
+  const emailOn = !!(resendKey && from)
   if (!url || !anon) return res.status(500).json({ error: 'server' })
 
   const auth = req.headers.authorization || ''
@@ -127,11 +128,13 @@ export default async function handler(req, res) {
     ...init, headers: { apikey: anon, Authorization: auth, 'Content-Type': 'application/json', ...(init.headers || {}) },
     signal: AbortSignal.timeout(10000),
   })
-  const mail = async (to, { subject, html, text }, replyTo) => {
+  // One-way, do-not-reply email from StaffList (no reply-to address).
+  const mail = async (to, { subject, html, text }) => {
+    if (!emailOn) return true
     const r = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { Authorization: `Bearer ${resendKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from, to: [to], subject, html, text, ...(replyTo ? { reply_to: replyTo } : {}) }),
+      body: JSON.stringify({ from, to: [to], subject, html, text }),
       signal: AbortSignal.timeout(10000),
     })
     if (!r.ok) console.error('resend', r.status, await r.text().catch(() => ''))
@@ -194,12 +197,13 @@ export default async function handler(req, res) {
 
     for (const a of setRequests) {
       if (!a.invite_token) { failed.push(a.id); continue }
-      if (!a.member?.email) { noEmail.push(a.id); continue }
+      // No email address: the request still reaches them in the app if they have an account.
+      if (!a.member?.email) { noEmail.push(a.id); sent.push(a.id); continue }
       const team = infoFor(a.member.church_id)
       const ok = await mail(a.member.email, setRequestEmail({
         member: a.member, position: a.position || { name: 'team member' }, set: a.set || {},
         link: `${base}/respond/${a.invite_token}`, inviter, team,
-      }), team.replyTo || user.email)
+      }))
       ;(ok ? sent : failed).push(a.id)
     }
 
@@ -211,7 +215,7 @@ export default async function handler(req, res) {
       const ok = await mail(m.email, joinEmail({
         member: m, inviter, team, link: `${base}/join/${m.join_token}`,
         requests: requests.map(a => ({ set: a.set || {}, position: a.position?.name || 'team member' })),
-      }), team.replyTo || user.email)
+      }))
       if (ok) { teamInvites.push(m.id); held.push(...requests.map(a => a.id)) } else failed.push(...(requests.length ? requests.map(a => a.id) : [m.id]))
     }
 
@@ -230,7 +234,29 @@ export default async function handler(req, res) {
         body: JSON.stringify({ status: 'invited', invited_at: now }),
       })
     }
-    return res.status(200).json({ sent, held, teamInvites, already, noEmail, failed })
+    // History for the Team page (needs the 2026-12-02 database update; skipped quietly before that).
+    const log = async (kind, title, body, members, setId) => {
+      if (!members.length) return
+      const churchId = rows.find(a => members.includes(a.member?.id))?.member?.church_id
+        || [...joiners.values()].find(j => members.includes(j.member.id))?.member.church_id
+      if (!churchId) return
+      await sb('/rest/v1/rpc/log_team_outbox', { method: 'POST', body: JSON.stringify({
+        p_church: churchId, p_kind: kind, p_title: title, p_body: body, p_member_ids: members, p_set: setId || null,
+      }) }).catch(() => {})
+    }
+    const bySet = new Map()
+    for (const a of rows.filter(a => asked.includes(a.id))) {
+      const k = a.set?.id || 'none'
+      if (!bySet.has(k)) bySet.set(k, { set: a.set || {}, members: [], lines: [] })
+      const g = bySet.get(k); g.members.push(a.member?.id); g.lines.push(`${a.member?.name || 'Someone'} — ${a.position?.name || 'team member'}`)
+    }
+    for (const g of bySet.values()) {
+      await log('request', `Service request: ${g.set.name || 'Set'}${g.set.service_date ? ` (${dateText(g.set.service_date)})` : ''}`, g.lines.join('\n'), g.members.filter(Boolean), g.set.id)
+    }
+    const invitedOnly = teamInvites.filter(id => !(joiners.get(id)?.requests.length))
+    if (invitedOnly.length) await log('invite', `Team invitation${invitedOnly.length === 1 ? '' : 's'}`, `${invitedOnly.length} ${invitedOnly.length === 1 ? 'person was' : 'people were'} invited to join the team.`, invitedOnly)
+
+    return res.status(200).json({ sent, held, teamInvites, already, noEmail, failed, emailed: emailOn })
   } catch (err) {
     console.error('send-invites error:', err)
     return res.status(502).json({ error: 'send' })

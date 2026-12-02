@@ -136,6 +136,7 @@ struct ChipButtonStyle: ButtonStyle {
     /// Section-header size: shorter and a point smaller.
     var small = false
     @Environment(\.isEnabled) private var enabled
+    @Environment(\.chipIconOnly) private var iconOnly
 
     init(prominent: Bool = false, small: Bool = false) {
         self.prominent = prominent
@@ -144,7 +145,7 @@ struct ChipButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .labelStyle(ChipLabelStyle())
+            .labelStyle(ChipLabelStyle(iconOnly: iconOnly))
             .font(.system(size: small ? 12 : 14, weight: .semibold))
             .textCase(nil)
             .lineLimit(1)
@@ -162,11 +163,27 @@ struct ChipButtonStyle: ButtonStyle {
 
 /// Icon and title close together, the icon a touch smaller than the text.
 struct ChipLabelStyle: LabelStyle {
+    /// Just the icon (the title is kept for VoiceOver), for tight headers on iPhone.
+    var iconOnly = false
+    @ViewBuilder
     func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 5) {
-            configuration.icon.imageScale(.small)
-            configuration.title
+        if iconOnly {
+            Label(configuration).labelStyle(.iconOnly).imageScale(.small)
+        } else {
+            HStack(spacing: 5) {
+                configuration.icon.imageScale(.small)
+                configuration.title
+            }
         }
+    }
+}
+
+private struct ChipIconOnlyKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    /// Chips show only their icons (set on crowded section headers on iPhone).
+    var chipIconOnly: Bool {
+        get { self[ChipIconOnlyKey.self] }
+        set { self[ChipIconOnlyKey.self] = newValue }
     }
 }
 

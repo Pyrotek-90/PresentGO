@@ -11,6 +11,12 @@ struct TeamView: View {
     @State private var editing: TeamMember?
     @State private var adding = false
     @State private var messaging = false
+    @State private var inviting = false
+    @State private var confirmRequests = false
+    @State private var sendingRequests = false
+    @State private var historyToken = 0
+    @State private var openRequests: [OpenRequest] = []
+    @State private var openSets: [ServiceSet] = []
     @State private var note: String?
     @State private var loading = true
     @AppStorage("teamMembersCollapsed") private var membersCollapsed = false
@@ -86,13 +92,21 @@ struct TeamView: View {
                                 Label("Message", systemImage: "envelope")
                             }
                             .disabled(members.isEmpty)
+                            Button { inviting = true } label: {
+                                Label("Invite", systemImage: "paperplane")
+                            }
+                            .disabled(members.isEmpty)
                             Button { adding = true } label: {
                                 Label("Add", systemImage: "person.badge.plus")
                             }
                         }
                         .buttonStyle(.chipSmall)
+                        .environment(\.chipIconOnly, sizeClass != .regular)
                     }
                     .accessibilityHint(membersCollapsed ? "Shows the team members" : "Hides the team members")
+                }
+                if canEdit && !members.isEmpty {
+                    TeamRequestsSection(reloadToken: reloadToken, historyToken: historyToken) { reloadToken += 1 }
                 }
                 if !members.isEmpty {
                     Section {
@@ -122,6 +136,13 @@ struct TeamView: View {
                                     Label("Assign", systemImage: "person.2.badge.plus")
                                 }
                                 .buttonStyle(.chipSmall)
+                                Button { Task { await prepareRequests() } } label: {
+                                    if sendingRequests { ProgressView().controlSize(.mini) } else {
+                                        Label("Send Request", systemImage: "paperplane")
+                                    }
+                                }
+                                .buttonStyle(.chipSmall)
+                                .disabled(sendingRequests)
                             }
                             Button { expanded = true } label: {
                                 Image(systemName: "arrow.up.left.and.arrow.down.right").imageScale(.small)
@@ -129,6 +150,7 @@ struct TeamView: View {
                             .buttonStyle(.chipSmall)
                             .accessibilityLabel("Expand the serving matrix to full screen")
                         }
+                        .environment(\.chipIconOnly, sizeClass != .regular)
                     } footer: {
                         if !matrixCollapsed { ScheduleMatrix.Legend() }
                     }
@@ -157,6 +179,22 @@ struct TeamView: View {
                 }
             }
             .sheet(isPresented: $showingDetails) { TeamDetailsSheet() }
+            .confirmationDialog("Send service requests", isPresented: $confirmRequests, titleVisibility: .visible) {
+                if let set = selectedOpenSet {
+                    let n = openRequests.filter { $0.setId == set.id }.count
+                    Button("\(set.name) — \(n) \(n == 1 ? "person" : "people")") {
+                        Task { await sendRequests(openRequests.filter { $0.setId == set.id }.map(\.id)) }
+                    }
+                }
+                if selectedOpenSet == nil || Set(openRequests.map(\.setId)).count > 1 {
+                    Button("All upcoming sets — \(openRequests.count) \(openRequests.count == 1 ? "request" : "requests")") {
+                        Task { await sendRequests(openRequests.map(\.id)) }
+                    }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Emails and notifies everyone scheduled who hasn't been asked yet, and reminds anyone who hasn't answered.")
+            }
             .sheet(item: $editing) { m in
                 MemberEditor(member: m, positions: $positions) { await load() }
             }
@@ -164,7 +202,10 @@ struct TeamView: View {
                 MemberEditor(member: nil, positions: $positions) { await load() }
             }
             .sheet(isPresented: $messaging) {
-                MessageTeamView(members: members)
+                MessageTeamView(members: members) { historyToken += 1 }
+            }
+            .sheet(isPresented: $inviting) {
+                MessageTeamView(members: members, mode: .invite) { await load(); historyToken += 1 }
             }
             .sheet(isPresented: $assigning, onDismiss: { reloadToken += 1 }) {
                 TeamAssignSheet(members: membersByID, positions: positions, initialSetID: matrixSelected)
@@ -349,6 +390,35 @@ struct TeamView: View {
         async let p: [Position] = supabase.from("positions").select("id,name,category").eq("church_id", value: team.id).order("created_at").execute().value
         if let list = try? await m { members = list }
         if let list = try? await p { positions = list }
+    }
+
+    /// The set picked in Who's Serving, if it has requests to send.
+    private var selectedOpenSet: ServiceSet? {
+        guard let id = matrixSelected, openRequests.contains(where: { $0.setId == id }) else { return nil }
+        return openSets.first { $0.id == id }
+    }
+
+    private func prepareRequests() async {
+        guard let team = session.currentTeam else { return }
+        sendingRequests = true
+        defer { sendingRequests = false }
+        let open = await TeamRequests.loadOpen(teamId: team.id)
+        openSets = open.sets
+        openRequests = open.requests
+        if openRequests.isEmpty {
+            note = "Everyone scheduled for upcoming sets has already answered — there are no requests to send."
+        } else {
+            confirmRequests = true
+        }
+    }
+
+    private func sendRequests(_ ids: [UUID]) async {
+        guard !ids.isEmpty else { return }
+        sendingRequests = true
+        defer { sendingRequests = false }
+        note = await Invites.send(assignments: ids)
+        reloadToken += 1
+        historyToken += 1
     }
 
     private func remove(_ m: TeamMember) async {
@@ -636,46 +706,93 @@ struct MemberEditor: View {
     }
 }
 
-/// Message Team: an in-app message (and email to people without the app) to chosen members.
+/// Message Team and Invite to Team: pick the people, then StaffList sends it — a notification in the
+/// app plus a one-way email from StaffList (no device mail app involved).
 struct MessageTeamView: View {
+    enum Mode { case message, invite }
     @Environment(\.dismiss) private var dismiss
     let members: [TeamMember]
+    var mode: Mode = .message
+    var onSent: () async -> Void = {}
     @State private var picked: Set<UUID> = []
     @State private var subject = ""
     @State private var message = ""
     @State private var sending = false
     @State private var result: String?
 
+    /// People who can be picked: for invitations, those with an email who haven't joined yet.
+    private var choices: [TeamMember] {
+        let list = members.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        return mode == .invite ? list.filter { $0.email != nil && $0.joinStatus != "accepted" } : list
+    }
+    private var canSend: Bool {
+        !picked.isEmpty && result == nil && (mode == .invite || !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    }
+
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    TextField("Subject", text: $subject)
-                    TextEditor(text: $message).frame(minHeight: 140)
+                if mode == .message {
+                    Section {
+                        TextField("Subject", text: $subject)
+                        ZStack(alignment: .topLeading) {
+                            if message.isEmpty {
+                                Text("Message").foregroundStyle(.tertiary).padding(.top, 8).padding(.leading, 5)
+                            }
+                            TextEditor(text: $message).frame(minHeight: 140)
+                        }
+                    } footer: {
+                        Text("Sent from StaffList (a no-reply address). It also appears in each person's Notifications.")
+                    }
+                } else {
+                    Section {
+                        Text("Each person gets an email from StaffList with a link to join the team, plus a notification in the app if they already use StaffList.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
                 }
                 Section {
-                    Button(picked.count == members.count ? "Clear All" : "Select All") {
-                        picked = picked.count == members.count ? [] : Set(members.map(\.id))
+                    if choices.isEmpty {
+                        Text(mode == .invite ? "Everyone with an email address has already joined." : "No team members yet.")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    } else {
+                        Button(picked.count == choices.count ? "Clear All" : "Select All") {
+                            picked = picked.count == choices.count ? [] : Set(choices.map(\.id))
+                        }
                     }
-                    ForEach(members) { m in
+                    ForEach(choices) { m in
                         Button {
                             if picked.contains(m.id) { picked.remove(m.id) } else { picked.insert(m.id) }
                         } label: {
-                            HStack { Text(m.name); Spacer(); if picked.contains(m.id) { Image(systemName: "checkmark").foregroundStyle(.tint) } }
+                            HStack(spacing: 10) {
+                                Image(systemName: picked.contains(m.id) ? "checkmark.circle.fill" : "circle")
+                                    .foregroundStyle(picked.contains(m.id) ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(m.name)
+                                    if let e = m.email {
+                                        Text(e).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                    } else {
+                                        Text("No email — in-app only").font(.caption).foregroundStyle(.orange.opacity(0.8))
+                                    }
+                                }
+                                Spacer()
+                                if mode == .invite, let label = m.joinLabel {
+                                    Text(label).font(.caption2).foregroundStyle(.secondary)
+                                }
+                            }
                         }
                         .tint(.primary)
                     }
-                } header: { Text("To") }
+                } header: { Text(mode == .invite ? "Invite" : "To") }
                 if let result { Section { Text(result).font(.footnote) } }
             }
-            .navigationTitle("Message Team")
+            .navigationTitle(mode == .invite ? "Invite to Team" : "Message Team")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { HeaderTextButton(result == nil ? "Cancel" : "Done", prominent: result != nil) { dismiss() } }.headerIconItem()
                 ToolbarItem(placement: .confirmationAction) {
                     if sending { ProgressView() } else {
-                        HeaderTextButton("Send") { Task { await send() } }
-                            .disabled(picked.isEmpty || message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || result != nil)
+                        HeaderTextButton(mode == .invite ? "Invite" : "Send") { Task { await send() } }
+                            .disabled(!canSend)
                     }
                 }.headerIconItem()
             }
@@ -685,18 +802,15 @@ struct MessageTeamView: View {
     private func send() async {
         sending = true
         defer { sending = false }
-        var params: JSONObject = [:]
-        params["p_member_ids"] = .array(picked.map { .string($0.uuidString.lowercased()) })
-        params["p_title"] = .string(subject)
-        params["p_body"] = .string(message)
-        params["p_set_id"] = .null
-        do {
-            let out: JSONObject = try await supabase.rpc("send_team_message", params: params).execute().value
-            let delivered = out["delivered"]?.intValue ?? 0
-            let noAccount = out["no_account"]?.arrayValue?.count ?? 0
-            result = "Delivered in the app to \(delivered)." + (noAccount > 0 ? " \(noAccount) \(noAccount == 1 ? "person doesn't" : "people don't") have StaffList yet — message them from stafflist.app by email." : "")
-        } catch {
-            result = "Couldn't send. \(error.localizedDescription)"
+        let ids = choices.map(\.id).filter { picked.contains($0) }
+        switch mode {
+        case .invite:
+            result = await Invites.send(members: ids)
+        case .message:
+            result = await Invites.message(members: ids, title: subject.trimmingCharacters(in: .whitespaces),
+                                           body: message.trimmingCharacters(in: .whitespacesAndNewlines))
         }
+        await onSent()
     }
 }
+
