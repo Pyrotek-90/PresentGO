@@ -151,16 +151,16 @@ export default function WhosServing({ members, setMembers, positions }) {
           {columns.length > 0 && <span className="text-xs text-muted truncate">{columns.length} set{columns.length === 1 ? '' : 's'}</span>}
         </button>
         {columns.length > 0 && (
-          <button onClick={() => requirePro('Scheduling your team') && setAssigning(true)} title={pro ? `Assign the team for ${schedSet?.name || 'a set'}` : 'Assign (Pro)'}
-            className={`flex items-center gap-1.5 px-3 h-7 rounded-full border border-accent/70 bg-accent/20 text-xs font-semibold text-accent-light hover:bg-accent/30 transition-colors shrink-0 ${locked(pro)}`}>
-            <UserPlus size={13} /> Assign
+          <button onClick={() => { setHeaderNote(null); if (!requirePro('Scheduling your team')) return; if (!openRequests.length) { setHeaderNote('Everyone scheduled for upcoming sets has already answered — there are no requests to send.'); return } setConfirmSend(true) }}
+            disabled={sending} aria-label="Send Request" title={pro ? 'Email and notify everyone scheduled who hasn\'t answered' : 'Send Request (Pro)'}
+            className={`flex items-center gap-1.5 px-2 sm:px-3 h-7 rounded-full border border-accent/70 bg-accent/20 text-xs font-semibold text-accent-light hover:bg-accent/30 transition-colors shrink-0 disabled:opacity-50 ${locked(pro)}`}>
+            <Send size={13} /> <span className="hidden sm:inline">{sending ? 'Sending…' : 'Send Request'}</span>
           </button>
         )}
         {columns.length > 0 && (
-          <button onClick={() => { setHeaderNote(null); if (!requirePro('Scheduling your team')) return; if (!openRequests.length) { setHeaderNote('Everyone scheduled for upcoming sets has already answered — there are no requests to send.'); return } setConfirmSend(true) }}
-            disabled={sending} title={pro ? 'Email and notify everyone scheduled who hasn\'t answered' : 'Send Request (Pro)'}
-            className={`flex items-center gap-1.5 px-3 h-7 rounded-full border border-accent/70 bg-accent/20 text-xs font-semibold text-accent-light hover:bg-accent/30 transition-colors shrink-0 disabled:opacity-50 ${locked(pro)}`}>
-            <Send size={13} /> {sending ? 'Sending…' : 'Send Request'}
+          <button onClick={() => requirePro('Scheduling your team') && setAssigning(true)} aria-label="Assign" title={pro ? `Assign the team for ${schedSet?.name || 'a set'}` : 'Assign (Pro)'}
+            className={`flex items-center gap-1.5 px-2 sm:px-3 h-7 rounded-full border border-accent/70 bg-accent/20 text-xs font-semibold text-accent-light hover:bg-accent/30 transition-colors shrink-0 ${locked(pro)}`}>
+            <UserPlus size={13} /> <span className="hidden sm:inline">Assign</span>
           </button>
         )}
         <button onClick={() => setExpanded(e => !e)} aria-label={expanded ? 'Exit full page' : 'Expand to full page'} title={expanded ? 'Exit full page (Esc)' : 'Full page'}

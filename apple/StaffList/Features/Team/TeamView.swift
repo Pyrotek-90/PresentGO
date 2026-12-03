@@ -133,10 +133,6 @@ struct TeamView: View {
                             .accessibilityHint(matrixCollapsed ? "Shows the serving matrix" : "Hides the serving matrix")
                             // Quiet, like the Team Members' Message and Add buttons.
                             if canEdit {
-                                Button { assigning = true } label: {
-                                    Label("Assign", systemImage: "person.2.badge.plus")
-                                }
-                                .buttonStyle(.chipSmall)
                                 Button { Task { await prepareRequests() } } label: {
                                     if sendingRequests { ProgressView().controlSize(.mini) } else {
                                         Label("Send Request", systemImage: "paperplane")
@@ -144,6 +140,10 @@ struct TeamView: View {
                                 }
                                 .buttonStyle(.chipSmall)
                                 .disabled(sendingRequests)
+                                Button { assigning = true } label: {
+                                    Label("Assign", systemImage: "person.2.badge.plus")
+                                }
+                                .buttonStyle(.chipSmall)
                             }
                             Button { expanded = true } label: {
                                 Image(systemName: "arrow.up.left.and.arrow.down.right").imageScale(.small)
@@ -218,14 +218,14 @@ struct TeamView: View {
                     .toolbar {
                         if canEdit {
                             ToolbarItem(placement: .topBarLeading) {
-                                HeaderIconButton("Assign", systemImage: "person.2.badge.plus") { assigningFull = true }
-                            }.headerIconItem()
-                            ToolbarItem(placement: .topBarLeading) {
                                 if sendingRequests { ProgressView() } else {
                                     HeaderIconButton("Send Request", systemImage: "paperplane") {
                                         Task { await prepareRequests(full: true) }
                                     }
                                 }
+                            }.headerIconItem()
+                            ToolbarItem(placement: .topBarLeading) {
+                                HeaderIconButton("Assign", systemImage: "person.2.badge.plus") { assigningFull = true }
                             }.headerIconItem()
                         }
                         ToolbarItem(placement: .confirmationAction) { HeaderTextButton("Done") { expanded = false } }.headerIconItem()

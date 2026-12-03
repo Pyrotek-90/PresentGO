@@ -92,7 +92,7 @@ function RequestsMessages({ refreshKey = 0, show }) {
         <button onClick={toggle} aria-expanded={open} className="flex items-center gap-2 min-w-0 flex-1 text-left">
           <ChevronDown size={16} className={`text-muted transition-transform shrink-0 ${open ? '' : '-rotate-90'}`} />
           <h2 className="font-semibold whitespace-nowrap">{show === 'pending' ? 'Requests' : 'Messages'}</h2>
-          {show === 'pending' && pending.length > 0 && <span className="text-xs text-amber-300 truncate">{pending.length} waiting for an answer</span>}
+          <span className={`text-xs ${show === 'pending' && pending.length ? 'text-amber-300' : 'text-muted'}`}>{show === 'pending' ? pending.length : history.length}</span>
         </button>
       </div>
       {open && (
@@ -121,7 +121,7 @@ function RequestsMessages({ refreshKey = 0, show }) {
                 ))}
                 <button disabled={busy} onClick={() => resend(pending.map(r => r.id))}
                   className="flex items-center gap-1.5 px-3 h-7 rounded-full border border-accent/70 bg-accent/20 text-xs font-semibold text-accent-light hover:bg-accent/30 disabled:opacity-50">
-                  <BellRing size={13} /> Remind everyone who hasn't answered
+                  <BellRing size={13} /> <span className="hidden sm:inline">Remind everyone who hasn't answered</span>
                 </button>
               </div>
             )

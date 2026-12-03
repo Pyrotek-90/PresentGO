@@ -97,7 +97,11 @@ struct TeamRequestsSection: View {
                 HStack(spacing: 6) {
                     Image(systemName: "chevron.down").rotationEffect(.degrees(collapsed ? -90 : 0))
                     Text(show == .pending ? "Requests" : "Messages")
-                    if show == .pending, !waiting.isEmpty { Text("\(waiting.count) waiting").foregroundStyle(.orange) }
+                    if show == .pending {
+                        Text("\(waiting.count)").foregroundStyle(waiting.isEmpty ? AnyShapeStyle(.secondary) : AnyShapeStyle(.orange))
+                    } else {
+                        Text("\(history.count)").foregroundStyle(.secondary)
+                    }
                     Spacer()
                 }
                 .contentShape(Rectangle())
