@@ -123,3 +123,54 @@ struct KeyListPicker: View {
 }
 
 let songThemes = ["Worship", "Praise", "Communion", "Offering", "Opening", "Closing", "Prayer", "Salvation", "Healing"]
+
+// MARK: - Translation under slide lines (same matching as the web's src/lib/translationLines.js)
+
+private func tlNorm(_ s: String) -> String {
+    let mapped = s.lowercased().unicodeScalars.map { CharacterSet.letters.contains($0) || CharacterSet.decimalDigits.contains($0) ? Character($0) : " " }
+    return String(mapped).split(separator: " ").joined(separator: " ")
+}
+private func tlLabel(_ s: String) -> String { tlNorm(s).replacingOccurrences(of: " ", with: "") }
+
+/// Sections with words, in order: [Section] label + its non-blank lines.
+func translationTextSections(_ text: String) -> [(label: String, lines: [String])] {
+    var out: [(label: String, lines: [String])] = []
+    for raw in text.components(separatedBy: "\n") {
+        let t = raw.trimmingCharacters(in: .whitespaces)
+        if t.hasPrefix("["), t.hasSuffix("]"), t.count > 2 {
+            out.append((String(t.dropFirst().dropLast()).trimmingCharacters(in: .whitespaces), []))
+            continue
+        }
+        if t.isEmpty { continue }
+        if out.isEmpty { out.append(("", [])) }
+        out[out.count - 1].lines.append(t)
+    }
+    return out.filter { !$0.lines.isEmpty }
+}
+
+/// For each slide, the translated line under each of its lines ("" when unknown).
+func translationForSlides(_ slides: [Slide], translation: String, lyrics: String) -> [[String]] {
+    guard !translation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !slides.isEmpty else { return slides.map { _ in [] } }
+    var origBy: [String: [String]] = [:], transBy: [String: [String]] = [:]
+    var origKeys: [String] = [], transKeys: [String] = []
+    for s in translationTextSections(lyrics) { let k = tlLabel(s.label); if origBy[k] == nil { origBy[k] = s.lines; origKeys.append(k) } }
+    for s in translationTextSections(translation) { let k = tlLabel(s.label); if transBy[k] == nil { transBy[k] = s.lines; transKeys.append(k) } }
+    func transFor(_ key: String) -> [String] {
+        if let t = transBy[key] { return t }
+        if let i = origKeys.firstIndex(of: key), transKeys.indices.contains(i) { return transBy[transKeys[i]] ?? [] }
+        return []
+    }
+    var key = origKeys.first ?? "", ptr = 0
+    return slides.map { slide in
+        if let l = slide.label, !l.isEmpty { key = tlLabel(l); ptr = 0 }
+        let o = origBy[key] ?? [], t = transFor(key)
+        return slide.lines.map { line in
+            let n = tlNorm(line)
+            var j = -1
+            if ptr < o.count { for x in ptr..<o.count where tlNorm(o[x]) == n { j = x; break } }
+            if j < 0 { j = ptr }
+            ptr = j + 1
+            return line.trimmingCharacters(in: .whitespaces).isEmpty ? "" : (t.indices.contains(j) ? t[j] : "")
+        }
+    }
+}

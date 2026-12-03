@@ -286,11 +286,22 @@ struct SongEditorView: View {
             Section {
                 Stepper("\(linesPerSlide) line\(linesPerSlide == 1 ? "" : "s") per slide", value: $linesPerSlide, in: 1...8)
                     .onChange(of: linesPerSlide) { sectionLines = sectionLines.filter { $0.value != linesPerSlide } }
-                if !translations.isEmpty {
-                    Picker("Translation on slides", selection: $slideTranslation) {
-                        Text("None").tag("")
-                        ForEach(translations.map(\.title), id: \.self) { Text($0).tag($0) }
+            }
+            // Like the web: pick a translation to show smaller under each lyric line on the slides.
+            if !translations.isEmpty {
+                Section {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach([""] + translations.map(\.title), id: \.self) { title in
+                                Button(title.isEmpty ? "None" : title) { slideTranslation = title }
+                                    .buttonStyle(ChipButtonStyle(prominent: slideTranslation == title, small: true))
+                            }
+                        }
                     }
+                } header: {
+                    Text("Translation on slides")
+                } footer: {
+                    Text("Shown smaller, under each lyric line.")
                 }
             }
             // One group per section, each with its own lines per slide (like the web's Slides step).
@@ -300,8 +311,8 @@ struct SongEditorView: View {
             ForEach(sectionGroups, id: \.label) { g in
                 Section {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 180), spacing: 10)], spacing: 10) {
-                        ForEach(Array(g.slides.enumerated()), id: \.offset) { _, sl in
-                            SlideView(slide: PresentSlide(type: "song", itemId: nil, itemTitle: nil, lines: sl.lines, subs: nil,
+                        ForEach(Array(g.slides.enumerated()), id: \.offset) { si, sl in
+                            SlideView(slide: PresentSlide(type: "song", itemId: nil, itemTitle: nil, lines: sl.lines, subs: subs(for: g.label, index: si),
                                                           label: nil, sectionLabel: nil, title: nil, subtitle: nil, image: nil),
                                       fit: previewFit)
                                 .clipShape(RoundedRectangle(cornerRadius: 8))
@@ -349,8 +360,29 @@ struct SongEditorView: View {
         .task(id: "\(lyrics.hashValue)-\(linesPerSlide)-\(sectionLines.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined())") { await loadPreview() }
     }
 
+    /// The chosen slide translation, matched line by line to the preview's slides.
+    private var previewSubs: [[String]] {
+        guard !slideTranslation.isEmpty, let t = translations.first(where: { $0.title == slideTranslation }) else { return [] }
+        return translationForSlides(preview, translation: t.text, lyrics: lyrics)
+    }
+
+    /// Translated lines for slide `index` of section `label` (nil when no translation is shown).
+    private func subs(for label: String, index: Int) -> [String?]? {
+        let all = previewSubs
+        guard !all.isEmpty else { return nil }
+        var start = 0
+        for g in sectionGroups {
+            if g.label == label { break }
+            start += g.slides.count
+        }
+        let i = start + index
+        return all.indices.contains(i) ? all[i].map { Optional($0) } : nil
+    }
+
     private var previewFit: SlideFit {
-        SlideFit(preview.map { PresentSlide(type: "song", itemId: nil, itemTitle: nil, lines: $0.lines, subs: nil,
+        let all = previewSubs
+        return SlideFit(preview.enumerated().map { i, sl in PresentSlide(type: "song", itemId: nil, itemTitle: nil, lines: sl.lines,
+                                           subs: all.indices.contains(i) ? all[i].map { Optional($0) } : nil,
                                            label: nil, sectionLabel: nil, title: nil, subtitle: nil, image: nil) })
     }
 
