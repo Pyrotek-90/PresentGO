@@ -4,6 +4,7 @@ import { loadAccountStatus } from '../lib/notifications'
 import MessageTeamDialog from '../components/team/MessageTeamDialog'
 import TeamDetails from '../components/team/TeamDetails'
 import WhosServing from '../components/team/WhosServing'
+import RequestsMessages from '../components/team/RequestsMessages'
 import { postInvites, mailJoinInvite, inviteSummary } from '../lib/invites'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
@@ -430,6 +431,7 @@ export default function Team() {
           </div>
           </>}
         </section>
+        {!loading && !readOnly && members.length > 0 && <RequestsMessages refreshKey={messaging ? 0 : 1} />}
         {!loading && positions.length > 0 && <WhosServing members={members} setMembers={setMembers} positions={positions} />}
       </div>
       {messaging && <MessageTeamDialog scope={scope} members={members} positions={positions} accounts={accounts} onClose={() => setMessaging(false)} />}

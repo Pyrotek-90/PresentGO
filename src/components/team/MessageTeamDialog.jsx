@@ -54,7 +54,8 @@ export default function MessageTeamDialog({ scope, members, positions, accounts,
       const { data, error: err } = await supabase.rpc('send_team_message', { p_member_ids: ids, p_title: title, p_body: message, p_set_id: setId || null })
       if (err || !data) throw new Error(/function|schema cache/i.test(err?.message || '') ? 'Run the team messages database update first (see setup notes).' : 'Could not send the message. Please try again.')
       const out = { inApp: data.delivered || 0, emailed: 0, failed: 0, mailApp: null }
-      const rest = data.no_account || []
+      // Everyone picked who has an email also gets it by email (one-way, from StaffList).
+      const rest = members.filter(m => ids.includes(m.id) && m.email).map(m => m.id)
       if (rest.length) {
         const { data: { session } } = await supabase.auth.getSession()
         const r = await fetch('/api/send-team-message', {
@@ -118,7 +119,7 @@ export default function MessageTeamDialog({ scope, members, positions, accounts,
                         <span className="block text-[11px] text-muted truncate">{(positions.filter(p => m.position_ids?.includes(p.id)).map(posLabel)).join(', ') || 'No positions'}</span>
                       </span>
                       {!ok ? <span className="text-[11px] text-amber-300/80 shrink-0">No email</span>
-                        : accounts?.[m.id] ? <span className="flex items-center gap-1 text-[11px] text-green-400 shrink-0"><BadgeCheck size={12} /> In app</span>
+                        : accounts?.[m.id] ? <span className="flex items-center gap-1 text-[11px] text-green-400 shrink-0"><BadgeCheck size={12} /> App + email</span>
                         : <span className="flex items-center gap-1 text-[11px] text-muted shrink-0"><Mail size={11} /> By email</span>}
                     </button>
                   </li>
