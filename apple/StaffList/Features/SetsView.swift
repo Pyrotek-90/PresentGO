@@ -19,6 +19,8 @@ struct SetsView: View {
     @State private var songCounts: [UUID: Int] = [:]
     /// Sets I serve on in my other teams: set id → "invited" (waiting for my answer) or "accepted".
     @State private var serving: [UUID: String] = [:]
+    /// Reloads the Requests section (pull to refresh).
+    @State private var requestsToken = 0
 
     private func color(_ s: ServiceSet) -> Color { session.teamColor(s.churchId ?? session.currentTeam?.id) }
     /// The teams whose sets are on this page, for the color key (only when there's more than one).
@@ -63,6 +65,9 @@ struct SetsView: View {
                         }
                         ForEach(setsOnSelectedDay) { SetRow(set: $0, songs: songCounts[$0.id], color: color($0), reply: serving[$0.id] == "invited", team: teamName($0)) }
                     }
+                }
+                if canEdit && !offline {
+                    TeamRequestsSection(show: .pending, reloadToken: requestsToken)
                 }
                 if offline {
                     Label("Offline — showing your saved sets", systemImage: "icloud.slash")
@@ -144,7 +149,7 @@ struct SetsView: View {
                     path.append(created)
                 })
             }
-            .refreshable { await load() }
+            .refreshable { await load(); requestsToken += 1 }
             .task { await load() }
             .onReceive(NotificationCenter.default.publisher(for: .setsChanged)) { _ in
                 Task { await load() }

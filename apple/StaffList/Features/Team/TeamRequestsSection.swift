@@ -50,17 +50,25 @@ enum TeamRequests {
     }
 }
 
-/// Team page: "Requests & Messages" — service requests still waiting for an answer, and the history of
-/// what the team's leaders sent (messages, requests and invitations).
+/// "Requests" (Sets page): service requests still waiting for an answer.
+/// "Messages" (Team page): the history of what the team's leaders sent (messages, requests and invitations).
 struct TeamRequestsSection: View {
+    enum Tab: String { case pending, history }
     @Environment(SessionStore.self) private var session
-    var reloadToken: Int
-    var historyToken: Int
+    var show: Tab
+    var reloadToken: Int = 0
+    var historyToken: Int = 0
     var onChanged: () -> Void = {}
 
-    private enum Tab: String { case pending, history }
-    @AppStorage("teamRequestsCollapsed") private var collapsed = false
-    @State private var tab: Tab = .pending
+    @AppStorage("teamRequestsCollapsed") private var requestsCollapsed = false
+    @AppStorage("teamMessagesCollapsed") private var messagesCollapsed = false
+    private var collapsed: Bool {
+        get { show == .pending ? requestsCollapsed : messagesCollapsed }
+    }
+    private func toggleCollapsed() {
+        if show == .pending { requestsCollapsed.toggle() } else { messagesCollapsed.toggle() }
+    }
+    private var tab: Tab { show }
     @State private var sets: [UUID: ServiceSet] = [:]
     @State private var pending: [OpenRequest] = []
     @State private var history: [OutboxItem] = []
@@ -79,23 +87,17 @@ struct TeamRequestsSection: View {
     var body: some View {
         Section {
             if !collapsed {
-                Picker("Show", selection: $tab) {
-                    Text("Pending\(waiting.isEmpty ? "" : " (\(waiting.count))")").tag(Tab.pending)
-                    Text("History").tag(Tab.history)
-                }
-                .pickerStyle(.segmented)
-                .listRowSeparator(.hidden)
                 if let note { Text(note).font(.footnote).foregroundStyle(.secondary) }
                 if tab == .pending { pendingRows } else { historyRows }
             }
         } header: {
             Button {
-                withAnimation(.snappy) { collapsed.toggle() }
+                withAnimation(.snappy) { toggleCollapsed() }
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "chevron.down").rotationEffect(.degrees(collapsed ? -90 : 0))
-                    Text("Requests & Messages")
-                    if !waiting.isEmpty { Text("\(waiting.count) pending").foregroundStyle(.orange) }
+                    Text(show == .pending ? "Requests" : "Messages")
+                    if show == .pending, !waiting.isEmpty { Text("\(waiting.count) waiting").foregroundStyle(.orange) }
                     Spacer()
                 }
                 .contentShape(Rectangle())

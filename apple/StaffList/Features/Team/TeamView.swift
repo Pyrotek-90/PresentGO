@@ -107,7 +107,7 @@ struct TeamView: View {
                     .accessibilityHint(membersCollapsed ? "Shows the team members" : "Hides the team members")
                 }
                 if canEdit && !members.isEmpty {
-                    TeamRequestsSection(reloadToken: reloadToken, historyToken: historyToken) { reloadToken += 1 }
+                    TeamRequestsSection(show: .history, reloadToken: reloadToken, historyToken: historyToken) { reloadToken += 1 }
                 }
                 if !members.isEmpty {
                     Section {

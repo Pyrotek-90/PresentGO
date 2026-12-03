@@ -8,10 +8,12 @@ import Layout from '../components/Layout'
 import WeeklyThought from '../components/home/WeeklyThought'
 import SetsPane, { SetRow } from '../components/home/SetsPane'
 import SetsCalendar from '../components/calendar/SetsCalendar'
+import { PendingRequests } from '../components/team/RequestsMessages'
 import { createSet as insertSet, todayISO } from '../lib/sets'
 import { loadServingSets, mergeServing, setHref } from '../lib/serving'
 
-// Sets tab: this week's thought, the calendar (Month / Week), then Upcoming and Past sets.
+// Sets tab: this week's thought, the calendar (Month / Week), Requests waiting for an answer,
+// then Upcoming and Past sets.
 export default function Sets() {
   const { user } = useAuth()
   const { scope, isEditor, canEditSet, legacy } = useChurch()
@@ -69,6 +71,8 @@ export default function Sets() {
             </div>
           </section>
         )}
+
+        {isEditor && !legacy && <PendingRequests />}
 
         <SetsPane readOnly={!isEditor} sets={all} loading={loading} targetSetId={null} onOpen={open} onCreate={() => createSet()} />
       </div>

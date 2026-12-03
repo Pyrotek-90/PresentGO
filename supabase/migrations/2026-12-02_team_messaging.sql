@@ -120,7 +120,7 @@ begin
     insert into public.notifications (user_id, kind, title, body, dedupe_key)
     values (me, 'pending_requests',
             waiting || ' service request' || case when waiting = 1 then ' is' else 's are' end || ' still waiting for an answer',
-            'See them on the Team page under Requests & Messages.',
+            'See them on the Sets page under Requests.',
             'pend:team:' || p_today)
     on conflict (user_id, dedupe_key) do nothing;
     get diagnostics c = row_count; n := n + c;

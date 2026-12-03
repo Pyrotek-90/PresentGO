@@ -5,7 +5,6 @@ import { useChurch } from '../../contexts/ChurchContext'
 import { postInvites, inviteSummary } from '../../lib/invites'
 import { todayISO } from '../../lib/sets'
 
-const OPEN_KEY = 'stafflist.requestsOpen'
 
 const dateLabel = d => d ? new Date(d + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) : ''
 
@@ -25,14 +24,19 @@ const KIND = {
   message: { icon: MessagesSquare, label: 'Message' },
 }
 
-// Team page: "Requests & Messages" — service requests still waiting for an answer, and the history of
-// what the team's leaders sent (messages, service requests and invitations). Same as the app's pane.
-export default function RequestsMessages({ refreshKey = 0 }) {
+// Sets page: "Requests" — service requests still waiting for an answer.
+export function PendingRequests(props) { return <RequestsMessages {...props} show="pending" /> }
+// Team page: "Messages" — the history of what the team's leaders sent (messages, service requests
+// and invitations).
+export function TeamMessages(props) { return <RequestsMessages {...props} show="history" /> }
+
+function RequestsMessages({ refreshKey = 0, show }) {
   const { scope } = useChurch()
   const churchId = scope.churchId
+  const OPEN_KEY = show === 'pending' ? 'stafflist.requestsOpen' : 'stafflist.messagesOpen'
   const [open, setOpen] = useState(() => { try { return localStorage.getItem(OPEN_KEY) !== '0' } catch { return true } })
   const toggle = () => setOpen(o => { try { localStorage.setItem(OPEN_KEY, o ? '0' : '1') } catch { /* ignore */ } return !o })
-  const [tab, setTab] = useState('pending')
+  const tab = show
   const [sets, setSets] = useState({})
   const [pending, setPending] = useState([])
   const [history, setHistory] = useState([])
@@ -87,17 +91,9 @@ export default function RequestsMessages({ refreshKey = 0 }) {
       <div className="flex items-center gap-2 px-3 py-2">
         <button onClick={toggle} aria-expanded={open} className="flex items-center gap-2 min-w-0 flex-1 text-left">
           <ChevronDown size={16} className={`text-muted transition-transform shrink-0 ${open ? '' : '-rotate-90'}`} />
-          <h2 className="font-semibold whitespace-nowrap">Requests &amp; Messages</h2>
-          {pending.length > 0 && <span className="text-xs text-amber-300 truncate">{pending.length} pending</span>}
+          <h2 className="font-semibold whitespace-nowrap">{show === 'pending' ? 'Requests' : 'Messages'}</h2>
+          {show === 'pending' && pending.length > 0 && <span className="text-xs text-amber-300 truncate">{pending.length} waiting for an answer</span>}
         </button>
-        {open && (
-          <div className="inline-flex rounded-lg border border-border p-0.5 text-xs shrink-0" role="tablist">
-            {[['pending', `Pending${pending.length ? ` (${pending.length})` : ''}`], ['history', 'History']].map(([k, label]) => (
-              <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
-                className={`px-3 py-1 rounded-md ${tab === k ? 'bg-accent/25 text-accent-light font-semibold' : 'text-muted hover:text-primary'}`}>{label}</button>
-            ))}
-          </div>
-        )}
       </div>
       {open && (
         <div className="border-t border-border p-3 space-y-3">
