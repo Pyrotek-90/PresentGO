@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ChevronDown, Maximize2, Minimize2, UserPlus } from 'lucide-react'
+import { ChevronDown, Maximize2, Minimize2, UserPlus, Send, X } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../contexts/AuthContext'
 import { useChurch } from '../../contexts/ChurchContext'
@@ -37,6 +37,8 @@ export default function WhosServing({ members, setMembers, positions }) {
   const { pro, requirePro } = useUpgrade()
   const [expanded, setExpanded] = useState(false)   // the matrix fills the page
   const [assigning, setAssigning] = useState(false)
+  const [confirmSend, setConfirmSend] = useState(false)   // Send Request: pick the set or all upcoming
+  const [headerNote, setHeaderNote] = useState(null)
   const [dropKey, setDropKey] = useState(null)   // cell a person is being dragged over
   const [dragNote, setDragNote] = useState(null) // { ok, text }
   const { assignments, error: schedError, refresh: refreshAssignments, addAssignment, removeAssignment, sendInvites, sending, sendResult, setSendResult } =
@@ -126,6 +128,15 @@ export default function WhosServing({ members, setMembers, positions }) {
     setDragNote(err ? { ok: false, text: err } : { ok: true, text: `${m.name} added to ${target.name} as ${position.name}. Not sent yet — use Send Requests to ask them.` })
   }
 
+  // Send Request (header): requests not sent yet or not answered, for upcoming sets.
+  const upcomingIds = new Set(dated.filter(s => s.service_date >= today).map(s => s.id))
+  const openRequests = assignments.filter(a => upcomingIds.has(a.set_id) && ['draft', 'invited'].includes(a.status || 'draft'))
+  const selectedOpen = schedSet ? openRequests.filter(a => a.set_id === schedSet.id).map(a => a.id) : []
+  const sendFromHeader = async ids => {
+    setConfirmSend(false)
+    await sendInvites(ids, 'header')
+  }
+
   const isNext = s => dated[nextIdx]?.id === s.id
   const isPast = s => s.service_date < today
   const cellBand = 'bg-[#1a1a1a]'
@@ -145,10 +156,23 @@ export default function WhosServing({ members, setMembers, positions }) {
             <UserPlus size={13} /> Assign
           </button>
         )}
+        {columns.length > 0 && (
+          <button onClick={() => { setHeaderNote(null); if (!requirePro('Scheduling your team')) return; if (!openRequests.length) { setHeaderNote('Everyone scheduled for upcoming sets has already answered — there are no requests to send.'); return } setConfirmSend(true) }}
+            disabled={sending} title={pro ? 'Email and notify everyone scheduled who hasn\'t answered' : 'Send Request (Pro)'}
+            className={`flex items-center gap-1.5 px-3 h-7 rounded-full border border-accent/70 bg-accent/20 text-xs font-semibold text-accent-light hover:bg-accent/30 transition-colors shrink-0 disabled:opacity-50 ${locked(pro)}`}>
+            <Send size={13} /> {sending ? 'Sending…' : 'Send Request'}
+          </button>
+        )}
         <button onClick={() => setExpanded(e => !e)} aria-label={expanded ? 'Exit full page' : 'Expand to full page'} title={expanded ? 'Exit full page (Esc)' : 'Full page'}
           className="btn-ghost p-1.5 shrink-0">{expanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}</button>
       </div>
 
+      {(headerNote || (sendResult && sendResult.setId === 'header')) && (
+        <div className="flex items-start gap-2 px-3 pb-2 text-xs">
+          <p className={`flex-1 ${sendResult?.setId === 'header' && !sendResult.ok ? 'text-red-400' : 'text-muted'}`}>{headerNote || sendResult.text}</p>
+          <button onClick={() => { setHeaderNote(null); setSendResult(null) }} aria-label="Dismiss" className="btn-ghost p-0.5"><X size={12} /></button>
+        </div>
+      )}
       {(open || expanded) && (
         <div className={`border-t border-border ${expanded ? 'flex-1 min-h-0 flex flex-col' : ''}`}>
           {(error || schedError) && <p className="px-3 py-2 text-red-400 text-xs">{error || schedError}</p>}
@@ -219,6 +243,27 @@ export default function WhosServing({ members, setMembers, positions }) {
         </div>
       )}
     </section>
+    {confirmSend && (
+      <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" onClick={() => setConfirmSend(false)}>
+        <div role="dialog" aria-modal="true" aria-label="Send service requests" className="w-full max-w-sm rounded-xl border border-border bg-card p-4 space-y-3" onClick={e => e.stopPropagation()}>
+          <h3 className="font-semibold">Send service requests</h3>
+          <p className="text-xs text-muted">Emails and notifies everyone scheduled who hasn't been asked yet, and reminds anyone who hasn't answered.</p>
+          <div className="space-y-2">
+            {selectedOpen.length > 0 && (
+              <button onClick={() => sendFromHeader(selectedOpen)} className="w-full btn-primary text-sm py-2">
+                {schedSet.name} · {whenLabel(schedSet)} — {selectedOpen.length} {selectedOpen.length === 1 ? 'person' : 'people'}
+              </button>
+            )}
+            {(selectedOpen.length === 0 || new Set(openRequests.map(a => a.set_id)).size > 1) && (
+              <button onClick={() => sendFromHeader(openRequests.map(a => a.id))} className={`w-full text-sm py-2 ${selectedOpen.length ? 'btn-ghost border border-border rounded-lg' : 'btn-primary'}`}>
+                All upcoming sets — {openRequests.length} {openRequests.length === 1 ? 'request' : 'requests'}
+              </button>
+            )}
+            <button onClick={() => setConfirmSend(false)} className="w-full btn-ghost text-sm py-2">Cancel</button>
+          </div>
+        </div>
+      </div>
+    )}
     {assigning && schedSet && (
       <AssignTeamDialog set={schedSet} members={members} positions={positions} assignments={assignments.filter(a => a.set_id === schedSet.id)}
         onAdd={(pid, mid) => addAssignment(schedSet.id, pid, mid)} onRemove={removeAssignment} onClose={() => setAssigning(false)} />

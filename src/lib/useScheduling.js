@@ -90,9 +90,10 @@ export function useScheduling({ members, setMembers, positions, sets, setId = nu
     setSendResult({ setId: sendSetId, ok: true, text: `Opened an email to ${m.name} in your mail app.${left ? ` Tap Email invites again for the next person (${left} left).` : ''}` })
   }
 
-  const sendInvites = async ids => {
+  // `resultKey`: where the result is shown (defaults to the set of the first request).
+  const sendInvites = async (ids, resultKey) => {
     if (!ids.length) return
-    const sendSetId = assignments.find(a => a.id === ids[0])?.set_id
+    const sendSetId = resultKey || assignments.find(a => a.id === ids[0])?.set_id
     setSending(true); setSendResult(null)
     try {
       const { status, ok, out } = await postInvites({ ids })
