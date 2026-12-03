@@ -9,7 +9,7 @@ export default async function handler(req, res) {
   const { lyrics } = req.body || {}
   if (!lyrics?.trim()) return res.status(400).json({ error: 'lyrics required' })
 
-  const apiKey = process.env.ANTHROPIC_API_KEY
+  const apiKey = (process.env.ANTHROPIC_API_KEY || '').trim()
   if (!apiKey) return res.status(500).json({ error: 'AI cleanup not configured on this server.' })
 
   try {
@@ -41,6 +41,7 @@ ${lyrics}`,
   } catch (err) {
     console.error('cleanup-lyrics error:', err)
     if (/credit balance/i.test(err.message || '')) return res.status(402).json({ error: 'AI features are paused — the Anthropic account behind StaffList is out of credits. Add credits in the Anthropic Console (Plans & Billing) and try again.' })
+    if (err?.status === 401 || /invalid x-api-key|authentication_error/i.test(err?.message || '')) return res.status(503).json({ error: "AI features aren't available right now — StaffList's AI key needs to be renewed. Please try again later." })
     return res.status(500).json({ error: err.message || 'Cleanup failed — try again.' })
   }
 }

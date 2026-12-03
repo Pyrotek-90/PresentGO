@@ -24,7 +24,7 @@ export default async function handler(req, res) {
   const artist = String(req.body?.artist || '').trim().slice(0, 200)
   if (!title) return res.status(400).json({ error: 'title required' })
 
-  const apiKey = process.env.ANTHROPIC_API_KEY
+  const apiKey = (process.env.ANTHROPIC_API_KEY || '').trim()
   if (!apiKey) return res.status(500).json({ error: 'Song lookup not configured on this server.' })
 
   try {
