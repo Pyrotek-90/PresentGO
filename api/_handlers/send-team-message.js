@@ -10,8 +10,9 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'method' })
   const url = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL
   const anon = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY
-  const resendKey = process.env.RESEND_API_KEY
-  const from = process.env.EMAIL_FROM
+  const resendKey = (process.env.RESEND_API_KEY || '').trim()
+  const from = (process.env.EMAIL_FROM || '').trim()
+  if (resendKey && !/^re_[A-Za-z0-9_]+$/.test(resendKey)) console.error('RESEND_API_KEY does not look like a Resend key (length ' + resendKey.length + ')')
   if (!resendKey || !from) return res.status(501).json({ error: 'not_configured' })
   if (!url || !anon) return res.status(500).json({ error: 'server' })
 
