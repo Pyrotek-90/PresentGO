@@ -136,7 +136,7 @@ export default function WhosServing({ members, setMembers, positions }) {
       <div className="flex items-center gap-2 px-3 py-2 shrink-0">
         <button onClick={toggle} aria-expanded={open || expanded} disabled={expanded} className="flex items-center gap-2 min-w-0 text-left flex-1">
           <ChevronDown size={16} className={`text-muted transition-transform shrink-0 ${open || expanded ? '' : '-rotate-90'}`} />
-          <h2 className="font-semibold whitespace-nowrap">Who's Serving</h2>
+          <h2 className="font-semibold whitespace-nowrap">Serving</h2>
           {columns.length > 0 && <span className="text-xs text-muted truncate">{columns.length} set{columns.length === 1 ? '' : 's'}</span>}
         </button>
         {columns.length > 0 && (

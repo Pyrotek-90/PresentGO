@@ -22,7 +22,7 @@ const FAQ = [
   ['Can I present from my iPad or iPhone to the TV?',
     <>Yes. In the StaffList app, open the set and tap <b>Present</b>, then open Control Center, tap <b>Screen Mirroring</b> and choose your Apple TV or AirPlay TV. The TV shows only the slide on screen while you keep the controller. Keep StaffList open in front while presenting. In Safari, mirroring shows your whole screen instead.</>],
   ['How do I invite my band and team?',
-    <>On the <b>Team</b> page, tap <b>Add Member</b> and enter their name, email and positions. They get an email invitation to join your team. To schedule them, find <b>Who's Serving</b> on the same page, pick a set, add each person with their position, and send. Each person gets a set request they can accept or decline, and you see who is waiting, accepted or declined. Team scheduling is part of Pro.</>],
+    <>On the <b>Team</b> page, tap <b>Add Member</b> and enter their name, email and positions. They get an email invitation to join your team. To schedule them, find <b>Serving</b> on the same page, pick a set, add each person with their position, and send. Each person gets a set request they can accept or decline, and you see who is waiting, accepted or declined. Team scheduling is part of Pro.</>],
   ['What do my musicians and singers see?',
     <>Team members see Sets and Songs: the sets they have accepted, with the run order, chord charts, lyrics and the key for each song. Admins and Leaders can edit songs and sets; members can view them.</>],
   ['Can I use StaffList without Wi-Fi at church?',

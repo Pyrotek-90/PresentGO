@@ -13,6 +13,7 @@ struct TeamView: View {
     @State private var messaging = false
     @State private var inviting = false
     @State private var confirmRequests = false
+    @State private var confirmRequestsFull = false
     @State private var sendingRequests = false
     @State private var historyToken = 0
     @State private var openRequests: [OpenRequest] = []
@@ -23,11 +24,11 @@ struct TeamView: View {
     @AppStorage("servingMatrixCollapsed") private var matrixCollapsed = false
     @State private var reloadToken = 0
     @State private var openSet: ServiceSet?
-    @State private var expanded = false      // Who's Serving full screen
-    @State private var assigning = false     // Assign Team (from the Who's Serving header)
+    @State private var expanded = false      // Serving full screen
+    @State private var assigning = false     // Assign Team (from the Serving header)
     @State private var assigningFull = false // Assign Team (from the full-screen view)
     @State private var coverSet: ServiceSet?
-    /// The set selected in Who's Serving (shared by the pane and the full-screen view).
+    /// The set selected in Serving (shared by the pane and the full-screen view).
     @State private var matrixSelected: UUID?
     @State private var filterPosition: UUID?
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -179,22 +180,7 @@ struct TeamView: View {
                 }
             }
             .sheet(isPresented: $showingDetails) { TeamDetailsSheet() }
-            .confirmationDialog("Send service requests", isPresented: $confirmRequests, titleVisibility: .visible) {
-                if let set = selectedOpenSet {
-                    let n = openRequests.filter { $0.setId == set.id }.count
-                    Button("\(set.name) — \(n) \(n == 1 ? "person" : "people")") {
-                        Task { await sendRequests(openRequests.filter { $0.setId == set.id }.map(\.id)) }
-                    }
-                }
-                if selectedOpenSet == nil || Set(openRequests.map(\.setId)).count > 1 {
-                    Button("All upcoming sets — \(openRequests.count) \(openRequests.count == 1 ? "request" : "requests")") {
-                        Task { await sendRequests(openRequests.map(\.id)) }
-                    }
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("Emails and notifies everyone scheduled who hasn't been asked yet, and reminds anyone who hasn't answered.")
-            }
+            .modifier(requestsDialog($confirmRequests))
             .sheet(item: $editing) { m in
                 MemberEditor(member: m, positions: $positions) { await load() }
             }
@@ -213,6 +199,16 @@ struct TeamView: View {
             .fullScreenCover(isPresented: $expanded, onDismiss: { reloadToken += 1 }) {
                 NavigationStack {
                     ScrollView {
+                        if let note {
+                            HStack(alignment: .top, spacing: 8) {
+                                Text(note).font(.footnote).frame(maxWidth: .infinity, alignment: .leading)
+                                Button { self.note = nil } label: { Image(systemName: "xmark").font(.caption) }
+                                    .buttonStyle(.borderless).accessibilityLabel("Dismiss")
+                            }
+                            .padding(10)
+                            .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+                            .padding(.horizontal).padding(.top, 8)
+                        }
                         ScheduleMatrix(members: membersByID, positions: positions, reloadToken: reloadToken,
                                        selectedID: matrixSelected, onSelect: { matrixSelected = $0.id }) { coverSet = $0 }
                     }
@@ -224,9 +220,17 @@ struct TeamView: View {
                             ToolbarItem(placement: .topBarLeading) {
                                 HeaderIconButton("Assign", systemImage: "person.2.badge.plus") { assigningFull = true }
                             }.headerIconItem()
+                            ToolbarItem(placement: .topBarLeading) {
+                                if sendingRequests { ProgressView() } else {
+                                    HeaderIconButton("Send Request", systemImage: "paperplane") {
+                                        Task { await prepareRequests(full: true) }
+                                    }
+                                }
+                            }.headerIconItem()
                         }
                         ToolbarItem(placement: .confirmationAction) { HeaderTextButton("Done") { expanded = false } }.headerIconItem()
                     }
+                    .modifier(requestsDialog($confirmRequestsFull))
                     .sheet(isPresented: $assigningFull, onDismiss: { reloadToken += 1 }) {
                         TeamAssignSheet(members: membersByID, positions: positions, initialSetID: matrixSelected)
                     }
@@ -392,13 +396,20 @@ struct TeamView: View {
         if let list = try? await p { positions = list }
     }
 
-    /// The set picked in Who's Serving, if it has requests to send.
+    /// The set picked in Serving, if it has requests to send.
     private var selectedOpenSet: ServiceSet? {
         guard let id = matrixSelected, openRequests.contains(where: { $0.setId == id }) else { return nil }
         return openSets.first { $0.id == id }
     }
 
-    private func prepareRequests() async {
+    /// "Send service requests": the selected set, or every upcoming set.
+    private func requestsDialog(_ isPresented: Binding<Bool>) -> RequestsDialog {
+        RequestsDialog(isPresented: isPresented, selected: selectedOpenSet, requests: openRequests) { ids in
+            Task { await sendRequests(ids) }
+        }
+    }
+
+    private func prepareRequests(full: Bool = false) async {
         guard let team = session.currentTeam else { return }
         sendingRequests = true
         defer { sendingRequests = false }
@@ -408,7 +419,7 @@ struct TeamView: View {
         if openRequests.isEmpty {
             note = "Everyone scheduled for upcoming sets has already answered — there are no requests to send."
         } else {
-            confirmRequests = true
+            if full { confirmRequestsFull = true } else { confirmRequests = true }
         }
     }
 
@@ -814,3 +825,28 @@ struct MessageTeamView: View {
     }
 }
 
+
+/// The Send Request confirmation, used on the Team page and in the full-screen Serving view.
+struct RequestsDialog: ViewModifier {
+    @Binding var isPresented: Bool
+    let selected: ServiceSet?
+    let requests: [OpenRequest]
+    let send: ([UUID]) -> Void
+
+    func body(content: Content) -> some View {
+        content.confirmationDialog("Send service requests", isPresented: $isPresented, titleVisibility: .visible) {
+            if let set = selected {
+                let ids = requests.filter { $0.setId == set.id }.map(\.id)
+                Button("\(set.name) — \(ids.count) \(ids.count == 1 ? "person" : "people")") { send(ids) }
+            }
+            if selected == nil || Set(requests.map(\.setId)).count > 1 {
+                Button("All upcoming sets — \(requests.count) \(requests.count == 1 ? "request" : "requests")") {
+                    send(requests.map(\.id))
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Emails and notifies everyone scheduled who hasn't been asked yet, and reminds anyone who hasn't answered.")
+        }
+    }
+}
