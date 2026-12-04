@@ -10,6 +10,15 @@ import { assembleSong, parseChordProKey, titleCase } from './chordpro.js'
 const MAX_PAGES = 8
 
 const SECTION_RE = /^(intro|verse|chorus|pre-?chorus|post-?chorus|bridge|tag|outro|ending|interlude|instrumental|turnaround|refrain|vamp|coda|channel|breakdown|misc)\b\.?\s*(\d+[a-z]?)?\s*[:.]?\s*(\(?\s*x\s*\d+\s*\)?)?$/i
+// A heading with one letter wrong ("Fhorus", "Vrese" is two, so not): read as the real label.
+const LABEL_WORDS = ['chorus', 'verse', 'bridge', 'intro', 'outro', 'ending', 'interlude', 'refrain']
+function fixLabelTypo(t) {
+  const m = t.match(/^([A-Za-z]{5,})(\s*\d+[a-z]?)?\s*:?$/)
+  if (!m) return null
+  const w = m[1].toLowerCase()
+  const near = LABEL_WORDS.find(l => l.length === w.length && [...l].filter((c, i) => c !== w[i]).length === 1)
+  return near ? near + (m[2] || '') : null
+}
 const SECTION_PREFIX_RE = /^(intro|verse|chorus|pre-?chorus|post-?chorus|bridge|tag|outro|ending|interlude|instrumental|turnaround|refrain|vamp|coda)\b\.?\s*(\d+[a-z]?)?\s*[:.]?\s+(.+)$/i
 const FOOTER_RE = /(ccli\s*(song|license|lic)|for use solely|terms of use|all rights reserved|www\.ccli|songselect|praisecharts\.com|planning\s*center|©|\(c\)\s|\bcopyright\b|\badmin\.?\s+(by|at)\b|^page\s+\d+(\s+of\s+\d+)?$|^public\s+domain\.?$|^\d+\s*(\/|of)\s*\d+$)/i
 const CCLI_RE = /CCLI\s*Song\s*(?:#|No\.?|Number)?\s*:?\s*(\d{3,8})/i
@@ -86,7 +95,28 @@ function joinSuperscripts(runs) {
 
 // Two-column charts (e.g. chords on the left, a translation on the right): finds a left
 // edge that many runs share, with nothing on the page crossing it. Returns that x or null.
-function findGutter(runs) {
+// A row of chord-diagram names under the song ("C  F  Gsus4  Am  G  Dm7 …"): four or more
+// chord names spread across the page. It can run across both columns, so it is left out
+// when looking for the gutter, and dropped from two-column pages.
+function legendRuns(runs) {
+  const rows = []
+  for (const r of runs) {
+    const row = rows.find(w => Math.abs(w.y - r.y) <= 2)
+    if (row) row.runs.push(r); else rows.push({ y: r.y, runs: [r] })
+  }
+  // Only below every lyric line: a chord row in the song can also have four chords.
+  const lyricYs = runs.filter(r => !isChordLine(r.str.trim())).map(r => r.y)
+  const lowestLyric = lyricYs.length ? Math.min(...lyricYs) : -Infinity
+  const out = new Set()
+  for (const row of rows) {
+    if (row.y < lowestLyric - 2 && row.runs.length >= 4 && row.runs.every(r => isChordLine(r.str.trim()))) row.runs.forEach(r => out.add(r))
+  }
+  return out
+}
+
+function findGutter(allRuns) {
+  const legend = legendRuns(allRuns)
+  const runs = allRuns.filter(r => !legend.has(r))
   if (runs.length < 12) return null
   const minX = Math.min(...runs.map(r => r.x))
   const maxX = Math.max(...runs.map(r => r.x + r.w))
@@ -191,9 +221,15 @@ function pageRows(items, pageNo) {
   const footerRows = tag('footer')(runsToRows(footer, pageNo))
   if (split == null) return [...dropDiagramLegend(runsToRows(mid, pageNo)), ...footerRows]
 
-  // Two columns: everything above where the right column starts is header (title, Key / Tempo).
-  const colX = Math.min(...mid.filter(r => r.x >= split).map(r => r.x))
-  const rightTop = Math.max(...mid.filter(r => r.x >= split && r.x <= colX + 6).map(r => r.y + r.size * 0.5))
+  // Two columns: the chord-diagram names across the bottom aren't part of either column.
+  const legend = legendRuns(mid)
+  mid = mid.filter(r => !legend.has(r))
+  // Everything above where the right column starts is header (title, Key / Tempo).
+  // The right column's top is its highest song row (a chord row over its first lyric counts);
+  // a "Key: C" / "Tempo" line printed at the top right belongs to the header.
+  const labelYs = mid.filter(r => /^(key|tempo|bpm|time)\b/i.test(r.str.trim())).map(r => r.y)
+  const rightRuns = mid.filter(r => r.x >= split && !labelYs.some(y => Math.abs(y - r.y) <= 2))
+  const rightTop = rightRuns.length ? Math.max(...rightRuns.map(r => r.y + r.size * 0.5)) : Math.max(...mid.map(r => r.y))
   const header = mid.filter(r => r.y > rightTop + 2)
   mid = mid.filter(r => r.y <= rightTop + 2)
   return [
@@ -393,7 +429,7 @@ export function chartFromTextItems(pages) {
       continue
     }
 
-    const h = t.match(SECTION_RE)
+    const h = t.match(SECTION_RE) || fixLabelTypo(t)?.match(SECTION_RE)
     if (h) { open(titleCase(`${h[1]}${h[2] ? ' ' + h[2] : ''}`.toLowerCase())); continue }
     // Two names for one section: "TURNAROUND / OUTRO", "Tag / Ending".
     const both = t.split(/\s*\/\s*/)
