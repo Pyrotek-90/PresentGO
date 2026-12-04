@@ -318,11 +318,11 @@ export default function GetStarted() {
               <div className="rounded-xl border border-border bg-card px-4 py-4 space-y-3">
                 <p className="text-sm text-primary flex items-center gap-2">
                   <CheckCircle2 size={16} className="text-emerald-400" />
-                  Added {summary.ok} song{summary.ok === 1 ? '' : 's'} to your library.
+                  Added {summary.ok} song{summary.ok === 1 ? '' : 's'} to your library. They're marked Needs Review until you go through each one.
                   {summary.failed > 0 && <span className="text-red-400">{summary.failed} failed — see the list above.</span>}
                 </p>
                 <div className="flex flex-wrap gap-2">
-                  <Link to="/" className="btn-primary text-sm flex items-center gap-2"><Music size={15} /> Open Song Library</Link>
+                  <Link to="/songs?review=1" className="btn-primary text-sm flex items-center gap-2"><Music size={15} /> Review these songs</Link>
                   <button onClick={reset} className="btn-secondary text-sm">Import another folder</button>
                 </div>
               </div>

@@ -1,3 +1,4 @@
+import { needsReview } from '../lib/songReview'
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useParams, useNavigate, useLocation } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
@@ -38,7 +39,7 @@ const ITEM_COLORS = {
 
 const REVEAL = 80   // px the row slides to show the trash can
 
-function SortableRow({ leadLabel, item, idx, ItemIcon, colorClass, title, subtitle, keyLabel, onOptions, open, onSwipe, onDelete }) {
+function SortableRow({ leadLabel, item, idx, ItemIcon, colorClass, title, subtitle, keyLabel, onOptions, open, onSwipe, onDelete, review = false }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: item.id })
   const [dx, setDx] = useState(null)       // live finger offset while swiping, null when not swiping
   const touch = useRef(null)
@@ -87,7 +88,10 @@ function SortableRow({ leadLabel, item, idx, ItemIcon, colorClass, title, subtit
         <span className="text-xs text-muted w-4 shrink-0 text-center">{idx + 1}</span>
         <div className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 ${colorClass}`}><ItemIcon size={13} /></div>
         <button onClick={() => (open ? onSwipe(false) : onOptions(item))} className="flex-1 min-w-0 text-left">
-          <p className="text-sm font-medium leading-snug line-clamp-2 sm:truncate">{title}</p>
+          <p className="text-sm font-medium leading-snug line-clamp-2 sm:truncate">
+            {review && <span className="inline-block w-2 h-2 rounded-full bg-amber-400 mr-1.5 align-middle" title="Imported song not reviewed yet" aria-label="Not reviewed yet" />}
+            {title}
+          </p>
           <p className="text-xs text-muted truncate">{subtitle}</p>
         </button>
         {leadLabel && (
@@ -546,6 +550,7 @@ export default function SetEditor() {
 
   // Musicians and singers (Members) see the set read-only: the program, keys and the Song Viewer.
   const editable = setId === 'mock' || !set || canEditSet(set)
+  const unreviewed = items.filter(i => i.type === 'song' && needsReview(songs[i.content?.song_id])).length
   const viewerIndex = item => {
     let n = 0
     for (const i of items) {
@@ -826,6 +831,13 @@ export default function SetEditor() {
                 })}
               </ul>
             ) : (
+              <>
+              {unreviewed > 0 && (
+                <p className="mb-1.5 px-2 text-xs text-amber-300 flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-amber-400" />
+                  {unreviewed} song{unreviewed === 1 ? '' : 's'} in this set {unreviewed === 1 ? "hasn't" : "haven't"} been reviewed since importing. Open {unreviewed === 1 ? 'it' : 'them'} in the Song Library to finish.
+                </p>
+              )}
               <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
                 <SortableContext items={items.map(i => i.id)} strategy={verticalListSortingStrategy}>
                   <ul className="space-y-0.5">
@@ -840,12 +852,14 @@ export default function SetEditor() {
                           keyLabel={item.type === 'song' ? shortKey(item.content?.key || songs[item.content?.song_id]?.metadata?.preferred_key || songs[item.content?.song_id]?.metadata?.original_key || songs[item.content?.song_id]?.metadata?.key || '') : ''}
                           onOptions={it => (it.type === 'song' || it.type === 'blank' ? setOptionsItem(it) : handleEdit(it))}
                           open={swipedId === item.id} onSwipe={o => setSwipedId(o ? item.id : null)}
-                          onDelete={async () => { setSwipedId(null); await handleDelete(item) }} />
+                          onDelete={async () => { setSwipedId(null); await handleDelete(item) }}
+                          review={item.type === 'song' && needsReview(songs[item.content?.song_id])} />
                       )
                     })}
                   </ul>
                 </SortableContext>
               </DndContext>
+              </>
             )}
           </div>
         </section>

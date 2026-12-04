@@ -614,7 +614,7 @@ struct SetDetailView: View {
                 HStack(spacing: 12) {
                     ItemIcon(type: "song")
                     VStack(alignment: .leading, spacing: 1) {
-                        SongRow(song: song, showKeys: false)
+                        SongRow(song: song, showKeys: false, review: song.needsReview)
                         if let lead = item.content["lead"]?.objectValue?["name"]?.stringValue {
                             Label(lead, systemImage: "music.mic").font(.caption2).foregroundStyle(.secondary)
                         }

@@ -21,6 +21,9 @@ struct SongEditorView: View {
     }
 
     @State private var step: Step = .lyrics
+    /// Needs Review (imported songs): checks tick as each step is visited; the leader can change them.
+    @State private var review: SongReview?
+    @State private var reviewManual: Set<String> = []
 
     // Step 1
     @State private var title: String
@@ -99,6 +102,7 @@ struct SongEditorView: View {
         _occasions = State(initialValue: Set(m?.occasions ?? []))
         _rotation = State(initialValue: m?.rotation ?? false)
         _youtube = State(initialValue: m?.youtubeURL ?? "")
+        _review = State(initialValue: m?.review)
     }
 
     private var isPro: Bool { session.currentTeam?.isPaid ?? false }
@@ -110,6 +114,7 @@ struct SongEditorView: View {
         NavigationStack {
             VStack(spacing: 0) {
                 stepBar
+                if let r = review, r.needsReview { reviewBar(r) }
                 Group {
                     switch step {
                     case .lyrics: lyricsStep
@@ -137,6 +142,7 @@ struct SongEditorView: View {
             }
             .sheet(isPresented: $showLyricSearch) {
                 LyricsSearchSheet(initialQuery: title) { hit in
+                    startReview("search")
                     if !hit.title.isEmpty { title = hit.title }
                     if !hit.artist.isEmpty { artist = hit.artist }
                     lyrics = hit.lyrics
@@ -156,7 +162,85 @@ struct SongEditorView: View {
                 Button("OK") {}
             } message: { Text(error ?? "") }
             .interactiveDismissDisabled(saving)
+            .onChange(of: step) { old, _ in review = ticked(review, step: old) }
         }
+    }
+
+    // MARK: - Needs Review
+
+    private func startReview(_ source: String) {
+        if song == nil, review == nil { review = .imported(source) }
+    }
+
+    private func ticked(_ r: SongReview?, step s: Step) -> SongReview? {
+        guard var r, r.needsReview else { return r }
+        for c in SongReview.checks where c.step == s.rawValue && !reviewManual.contains(c.key) { r.checks[c.key] = true }
+        return r
+    }
+
+    private var reviewHints: [String: [String]] {
+        SongReview.hints(lyrics: lyrics, slides: preview.map(\.lines), artist: artist, ccli: ccli, chart: chart,
+                         key: key, bpm: bpm, language: language,
+                         hasTranslation: translations.contains { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
+    }
+
+    /// One chip per check (tap to tick or untick; the arrow opens that step), hints for this step, and Mark as Ready.
+    private func reviewBar(_ r: SongReview) -> some View {
+        let hints = reviewHints
+        let here = SongReview.checks.filter { $0.step == step.rawValue }.flatMap { hints[$0.key] ?? [] }
+        let all = r.doneCount == SongReview.checks.count
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Label("Needs review", systemImage: "checklist").font(.subheadline.weight(.semibold)).foregroundStyle(.orange)
+                Text("\(r.doneCount) of \(SongReview.checks.count) checked").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Button { Task { await save(markReady: true) } } label: {
+                    Label("Mark as Ready", systemImage: "checkmark")
+                }
+                .buttonStyle(ChipButtonStyle(prominent: all, small: true))
+                .disabled(saving || !canSave)
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(SongReview.checks) { c in
+                        let on = r.checks[c.key] == true
+                        let warn = !(hints[c.key] ?? []).isEmpty
+                        HStack(spacing: 0) {
+                            Button {
+                                reviewManual.insert(c.key)
+                                review?.checks[c.key] = !on
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Image(systemName: on ? "checkmark.square.fill" : "square")
+                                    Text(c.label)
+                                    if warn && !on { Circle().fill(.orange).frame(width: 6, height: 6) }
+                                }
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(on ? .green : .secondary)
+                                .padding(.leading, 8).padding(.trailing, 6).padding(.vertical, 5)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("\(c.label), \(on ? "checked" : "not checked")\(warn ? ", may need attention" : "")")
+                            Button {
+                                if let s = Step(rawValue: c.step), s == .lyrics || canSave { step = s }
+                            } label: {
+                                Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.secondary)
+                                    .padding(.trailing, 8).padding(.vertical, 5)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Go to \(c.label)")
+                        }
+                        .background((on ? Color.green.opacity(0.12) : Color.secondary.opacity(0.1)), in: Capsule())
+                        .overlay(Capsule().strokeBorder(on ? Color.green.opacity(0.4) : Color.secondary.opacity(0.25)))
+                    }
+                }
+            }
+            if !here.isEmpty {
+                Text("Check: " + here.joined(separator: " · ")).font(.caption).foregroundStyle(.orange)
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .background(Color.orange.opacity(0.07))
     }
 
     // MARK: - Step bar and footer
@@ -711,6 +795,7 @@ struct SongEditorView: View {
             chart = s.chord_chart ?? ""
             order = []; orderTouched = false
             note = "Imported \(url.lastPathComponent). " + (reply.message ?? "")
+            startReview("chart")
         } catch {
             note = error.localizedDescription
         }
@@ -718,16 +803,24 @@ struct SongEditorView: View {
 
     // MARK: - Save and delete
 
-    private func save() async {
+    private func save(markReady: Bool = false) async {
         saving = true
         defer { saving = false }
+        // Saving counts as having gone through the step you're on.
+        var r = ticked(review, step: step)
+        if markReady, r != nil {
+            r?.status = "ready"
+            r?.reviewedAt = ISO8601DateFormatter().string(from: .now)
+            r?.reviewedBy = (session.user?.userMetadata["full_name"]?.stringValue) ?? session.user?.email ?? ""
+        }
+        review = r
         let request = SongSaveRequest(
             id: song?.id,
             church_id: song == nil ? session.currentTeam?.id : nil,
             title: title, artist: artist, ccli_number: ccli,
             raw_lyrics: lyrics, lines_per_slide: linesPerSlide, chord_chart: chart,
             arrangement: orderTouched ? order : nil,
-            metadata: metadataPatch()
+            metadata: metadataPatch(review: r)
         )
         do {
             let reply = try await StaffListAPI.shared.post("songs/save", request, as: SongSaveReply.self)
@@ -739,8 +832,9 @@ struct SongEditorView: View {
         }
     }
 
-    private func metadataPatch() -> JSONObject {
+    private func metadataPatch(review: SongReview?) -> JSONObject {
         var m: JSONObject = [:]
+        if let review { m["review"] = review.json }
         m["key"] = .string(key)
         m["bpm"] = .string(bpm)
         m["author"] = .string(author)

@@ -110,6 +110,7 @@ struct BulkImportView: View {
             meta["copyright"] = .string(s.copyright ?? "")
             meta["import_source"] = .string(url.pathExtension.lowercased() == "pdf" ? "pdf" : "chordpro")
             meta["import_file"] = .string(url.lastPathComponent)
+            meta["review"] = SongReview.imported(url.pathExtension.lowercased() == "pdf" ? "pdf" : "chordpro").json
             let request = SongSaveRequest(id: nil, church_id: team.id, title: title, artist: s.artist ?? "",
                                           ccli_number: s.ccli_number ?? "", raw_lyrics: s.raw_lyrics ?? "",
                                           lines_per_slide: 2, chord_chart: s.chord_chart ?? "", arrangement: nil, metadata: meta)

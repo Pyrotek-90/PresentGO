@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Plus, Search, Music, ChevronRight, Check, X, ListPlus, Upload, Filter, ArrowUpDown } from 'lucide-react'
+import { Plus, Search, Music, ChevronRight, Check, X, ListPlus, Upload, Filter, ArrowUpDown, ClipboardCheck } from 'lucide-react'
+import { needsReview } from '../../lib/songReview'
 import { THEMES, OCCASIONS, songThemes, songOccasions, songLanguage, DEFAULT_LIBRARY_LANGUAGE } from '../../lib/songTags'
 import { getPref, setPref } from '../../lib/prefs'
 import { Link } from 'react-router-dom'
@@ -57,6 +58,8 @@ export default function SongsPane({ readOnly = false, songs, loading, sets, targ
   const [sortOpen, setSortOpen] = useState(false)
   const [sort, setSort] = useState(() => getPref('librarySort', 'az'))   // 'az' | 'recent'
   const [rotationOnly, setRotationOnly] = useState(false)
+  // Just the imported songs still to review (opened that way from "Review these songs" after an import).
+  const [reviewOnly, setReviewOnly] = useState(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('review') === '1')
   const [include, setInclude] = useState([])                             // e.g. ['occ:Christmas', 'lang:Hindi']
 
   const pickSort = v => { setSort(v); setPref('librarySort', v) }
@@ -74,7 +77,9 @@ export default function SongsPane({ readOnly = false, songs, loading, sets, targ
 
   // Songs left out of the main list: occasions, and languages other than the library's main one.
   const visibleByDefault = t => !t.occasions.length && t.language === mainLanguage
-  const included = t => keepVisible.includes(t.song.id) || (
+  // Imported songs still to review: listed first, and never hidden, until they're marked ready.
+  const reviewing = t => !readOnly && needsReview(t.song)
+  const included = t => keepVisible.includes(t.song.id) || reviewing(t) || (
     (!t.occasions.length || t.occasions.some(o => include.includes(`occ:${o}`))) &&
     (t.language === mainLanguage || include.includes(`lang:${t.language}`)))
   // A filled-in occasion / language bubble narrows the list to songs with any of the filled ones.
@@ -109,13 +114,15 @@ export default function SongsPane({ readOnly = false, songs, loading, sets, targ
     return pool
       .filter(({ song: s }) => !q || s.title.toLowerCase().includes(q) || (s.artist || '').toLowerCase().includes(q) || (s.ccli_number || '').includes(q))
       .filter(t => !rotationOnly || t.song.metadata?.rotation)
+      .filter(t => !reviewOnly || reviewing(t))
       .filter(matchesOnly)
       .filter(t => !activeThemes.length || t.themes.some(th => activeThemes.includes(th)))
-      .sort(sort === 'recent'
-        ? (a, b) => (lastUsed[b.song.id] || '').localeCompare(lastUsed[a.song.id] || '') || byTitle(a, b)
-        : byTitle)
-  }, [tagged, inView, query, activeThemes, rotationOnly, only, sort, lastUsed])  // eslint-disable-line react-hooks/exhaustive-deps
+      .sort((a, b) => (reviewing(b) - reviewing(a)) || (sort === 'recent'
+        ? (lastUsed[b.song.id] || '').localeCompare(lastUsed[a.song.id] || '') || byTitle(a, b)
+        : byTitle(a, b)))
+  }, [tagged, inView, query, activeThemes, rotationOnly, reviewOnly, only, sort, lastUsed])  // eslint-disable-line react-hooks/exhaustive-deps
   const rotationCount = inView.filter(t => t.song.metadata?.rotation).length
+  const reviewCount = tagged.filter(reviewing).length
 
   const hiddenCount = tagged.length - inView.length
 
@@ -170,6 +177,7 @@ export default function SongsPane({ readOnly = false, songs, loading, sets, targ
         <div className="flex items-baseline gap-2 min-w-0">
           <h2 className="font-semibold whitespace-nowrap">{readOnly ? 'Songs in My Sets' : 'Song Library'}</h2>
           <span className="text-xs text-muted">{filtered.length}</span>
+          {reviewCount > 0 && <span className="text-xs text-amber-300 whitespace-nowrap">· {reviewCount} to review</span>}
         </div>
         {/* On phones the buttons show icons only so the header stays on one row. */}
         {!readOnly && <div className="flex items-center gap-2 shrink-0">
@@ -279,6 +287,14 @@ export default function SongsPane({ readOnly = false, songs, loading, sets, targ
             )}
           </div>
         )}
+        {reviewCount > 0 && (
+          <button onClick={() => setReviewOnly(v => !v)} aria-pressed={reviewOnly}
+            title={reviewOnly ? 'Show all songs' : 'Show only the imported songs still to review'}
+            className={`flex items-center gap-1.5 px-2.5 h-6 rounded-full border text-[11px] font-medium transition-colors ${
+              reviewOnly ? 'border-amber-400 bg-amber-500/30 text-amber-100' : 'border-amber-500/50 text-amber-300 hover:bg-amber-500/10'}`}>
+            <ClipboardCheck size={11} /> Needs review <span className="opacity-70">{reviewCount}</span>
+          </button>
+        )}
         {addError && <p className="text-red-400 text-xs">{addError}</p>}
       </div>
 
@@ -300,10 +316,16 @@ export default function SongsPane({ readOnly = false, songs, loading, sets, targ
           <ul className="space-y-0.5">
             {filtered.map(({ song, ...t }) => (
               <li key={song.id} className="flex items-center gap-1 px-2 py-0.5 rounded-lg hover:bg-[#1a1a1a] group">
-                <button onClick={() => onView(song)} className="flex-1 min-w-0 flex items-baseline gap-2 py-1 text-left text-sm">
+                <button onClick={() => (reviewing({ song }) ? onEdit(song) : onView(song))} className="flex-1 min-w-0 flex items-baseline gap-2 py-1 text-left text-sm">
                   <span className="min-w-0 truncate">
                     <span className="font-medium">{song.title}</span>
                     {song.artist && <span className="text-xs text-muted"> · {song.artist}</span>}
+                    {reviewing({ song }) && (
+                      <span className="ml-1.5 inline-flex items-center gap-1 align-middle px-1.5 rounded-full bg-amber-500/15 border border-amber-500/40 text-[10px] text-amber-300 leading-4"
+                        title="Imported — go through it in Edit Song, then Mark as Ready">
+                        <span className="w-1.5 h-1.5 rounded-full bg-amber-400" /> Review
+                      </span>
+                    )}
                     {!visibleByDefault(t) && (
                       <span className="ml-1.5 inline-block align-middle px-1.5 rounded border border-amber-500/40 text-[10px] text-amber-300/90 leading-4">
                         {[...t.occasions, ...(t.language !== mainLanguage ? [t.language] : [])].join(' · ')}

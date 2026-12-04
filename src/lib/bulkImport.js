@@ -12,6 +12,7 @@ const ext = name => (name.match(/\.([a-z0-9]+)$/i)?.[1] || '').toLowerCase()
 export const normTitle = s => (s || '').toLowerCase().replace(/\(.*?\)/g, '').replace(/[^a-z0-9]+/g, ' ').trim()
 
 import { parseFilename } from './songFilename.js'
+import { newReview } from './songReview.js'
 export { parseFilename }
 
 export function fileKind(file) {
@@ -178,6 +179,7 @@ export function songPayload(entry, scope, linesPerSlide = 2) {
       ...(s.translations?.length ? { translations: s.translations } : {}),
       import_source: entry.kind === 'pdf' ? 'pdf' : 'chordpro',
       import_file: entry.path,
+      review: newReview(entry.kind === 'pdf' ? 'pdf' : 'chordpro'),
     },
   }
 }

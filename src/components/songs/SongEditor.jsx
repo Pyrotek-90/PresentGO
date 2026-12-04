@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from 'react'
+import { ClipboardCheck } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../contexts/AuthContext'
 import { useChurch } from '../../contexts/ChurchContext'
@@ -10,6 +11,7 @@ import { parseChordPro, looksLikeChordPro } from '../../lib/chordpro'
 import ArrangementBuilder from './ArrangementBuilder'
 import { looksNonEnglish, guessLanguage } from '../../lib/language'
 import { translationForSlides } from '../../lib/translationLines'
+import { REVIEW_CHECKS, newReview, reviewHints } from '../../lib/songReview'
 import { THEMES, OCCASIONS, LANGUAGES, DEFAULT_LIBRARY_LANGUAGE, songThemes, songOccasions } from '../../lib/songTags'
 import {
   X, Wand2, Plus, Trash2, SplitSquareHorizontal,
@@ -77,6 +79,50 @@ const PRESET_LABELS = [
 ]
 
 // ─── Progress stepper ─────────────────────────────────────────────────────────
+// Needs Review: one chip per check (tap to tick or untick), hints for what probably needs work,
+// and Mark as Ready.
+function ReviewBar({ review, step, hints, onToggle, onJump, onReady, saving }) {
+  const checks = review.checks || {}
+  const done = REVIEW_CHECKS.filter(c => checks[c.key]).length
+  const all = done === REVIEW_CHECKS.length
+  const here = REVIEW_CHECKS.filter(c => c.step === step).flatMap(c => hints[c.key] || [])
+  return (
+    <div className="px-4 py-2 border-b border-amber-500/30 bg-amber-500/[0.07] shrink-0 space-y-1.5">
+      <div className="flex items-center gap-2 flex-wrap">
+        <ClipboardCheck size={15} className="text-amber-300 shrink-0" />
+        <span className="text-sm font-medium">Needs review</span>
+        <span className="text-xs text-muted">{done} of {REVIEW_CHECKS.length} checked</span>
+        <div className="flex flex-wrap gap-1 ml-1">
+          {REVIEW_CHECKS.map(c => {
+            const on = !!checks[c.key], warn = (hints[c.key] || []).length > 0
+            return (
+              <span key={c.key} className="inline-flex">
+                <button onClick={() => onToggle(c.key)} aria-pressed={on} title={`${c.hint}${warn ? ` — ${hints[c.key].join('; ')}` : ''}`}
+                  className={`h-6 pl-1.5 pr-2 rounded-l-full border text-[11px] font-medium flex items-center gap-1 transition-colors ${
+                    on ? 'border-green-500/50 bg-green-500/15 text-green-300' : 'border-border text-muted hover:text-[#f5f5f5]'}`}>
+                  <span className={`w-3 h-3 rounded-sm border flex items-center justify-center ${on ? 'border-green-400 bg-green-500/40' : 'border-muted'}`}>
+                    {on && <Check size={9} />}
+                  </span>
+                  {c.label}
+                  {warn && !on && <span className="w-1.5 h-1.5 rounded-full bg-amber-400" aria-label="may need attention" />}
+                </button>
+                <button onClick={() => onJump(c.step)} title={`Go to ${c.label}`} aria-label={`Go to ${c.label}`}
+                  className="h-6 px-1 rounded-r-full border border-l-0 border-border text-muted hover:text-[#f5f5f5]"><ChevronRight size={11} /></button>
+              </span>
+            )
+          })}
+        </div>
+        <button onClick={onReady} disabled={saving}
+          className={`ml-auto h-7 px-3 rounded-full text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50 ${
+            all ? 'bg-accent text-white hover:bg-accent/90' : 'border border-border text-muted hover:text-[#f5f5f5]'}`}>
+          <Check size={13} /> Mark as Ready
+        </button>
+      </div>
+      {here.length > 0 && <p className="text-xs text-amber-200/90">Check: {here.join(' · ')}</p>}
+    </div>
+  )
+}
+
 function Stepper({ current, maxReached, isNew, onSelect }) {
   const canGo = n => !isNew || n <= maxReached
   // Five equal columns so the bubbles are evenly spaced at any width; each line runs from
@@ -369,6 +415,26 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
   const [step, setStep]             = useState(1)
   const [maxReached, setMaxReached] = useState(song ? 5 : 1)
 
+  // Needs Review (imported songs): checks tick as each step is visited; the leader can change them.
+  const [review, setReview]         = useState(song?.metadata?.review || null)
+  const reviewManual                = useRef(new Set())   // checks the leader ticked or unticked by hand
+  const tickStep = (rv, n) => {
+    if (!rv || rv.status !== 'needs_review') return rv
+    const checks = { ...(rv.checks || {}) }
+    for (const c of REVIEW_CHECKS) if (c.step === n && !reviewManual.current.has(c.key)) checks[c.key] = true
+    return { ...rv, checks }
+  }
+  const prevStep = useRef(1)
+  useEffect(() => {
+    if (prevStep.current !== step) setReview(rv => tickStep(rv, prevStep.current))
+    prevStep.current = step
+  }, [step])  // eslint-disable-line react-hooks/exhaustive-deps
+  const toggleCheck = key => {
+    reviewManual.current.add(key)
+    setReview(rv => rv && ({ ...rv, checks: { ...(rv.checks || {}), [key]: !rv.checks?.[key] } }))
+  }
+  const startReview = source => { if (isNew) setReview(rv => rv || newReview(source)) }
+
   // Lyrics step UI
   const [showSearch, setShowSearch] = useState(isNew)
   const [showImport, setShowImport] = useState(false)
@@ -531,10 +597,12 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
     setShowImport(false); setShowSearch(false)
     const got = [p.rawLyrics && 'lyrics', p.chordChart.trim() && 'chords', p.key && 'key', p.bpm && 'tempo', p.author && 'writers', p.ccli && 'CCLI #'].filter(Boolean)
     setImportNote(`Imported ${got.join(', ')}. Review the lyrics, then continue to build slides.`)
+    startReview('chart')
     if (!p.key && !p.bpm && (p.title || title)) lookupSongDetails(p.title || title, p.artist || artist)
   }
 
   const handleSongFound = ({ title: t, artist: a, lyrics }) => {
+    startReview('search')
     if (t) setTitle(t)
     if (a) setArtist(a)
     setRawLyrics(lyrics)
@@ -772,6 +840,9 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
     if (!title.trim()) { setError('Song title is required.'); setStep(1); return false }
     setSaving(true); setError(null)
     const tKeys = opts.keys || transposedKeys
+    // Saving counts as having gone through the step you're on.
+    const reviewNow = opts.review || tickStep(review, step)
+    if (reviewNow !== review) setReview(reviewNow)
 
     const payload = {
       title: title.trim(),
@@ -797,6 +868,7 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
         transposed_keys: tKeys,
         key_notes: Object.fromEntries(Object.entries(keyNotes).filter(([k, v]) => v && (k === songKey || tKeys.includes(k)))),
         preferred_key: preferredKey && (preferredKey === songKey || tKeys.includes(preferredKey)) ? preferredKey : '',
+        ...(reviewNow ? { review: reviewNow } : {}),
       },
     }
 
@@ -1536,6 +1608,13 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
 
         {/* Progress stepper */}
         <Stepper current={step} maxReached={maxReached} isNew={isNew} onSelect={jumpTo} />
+        {review?.status === 'needs_review' && (
+          <ReviewBar review={review} step={step} onToggle={toggleCheck} onJump={jumpTo} saving={saving}
+            hints={reviewHints({ raw_lyrics: rawLyrics, slides, artist, ccli_number: ccliNumber,
+              metadata: { chord_chart: chordChart, key: songKey, bpm, language: language || guessedLanguage, translations } })}
+            onReady={() => handleSave({ stayOpen: true, review: { ...review, status: 'ready', reviewed_at: new Date().toISOString(),
+              reviewed_by: user?.user_metadata?.full_name || user?.email || '' } })} />
+        )}
         {error && <p className="px-4 py-2 text-sm text-red-400 border-b border-red-500/30 bg-red-500/10 shrink-0">{error}</p>}
 
         {/* Step content */}

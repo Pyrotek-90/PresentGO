@@ -23,6 +23,7 @@ struct LibraryView: View {
     enum SearchScope: Hashable { case details, lyrics }
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var rotationOnly = false
+    @State private var reviewOnly = false   // just the imported songs still to review
     @State private var activeThemes: Set<String> = []
     @State private var include: Set<String> = []                // "occ:Christmas", "lang:Hindi"
     @State private var only: Set<String> = []                   // filled-in bubbles: only these
@@ -45,7 +46,11 @@ struct LibraryView: View {
     }
 
     private func visibleByDefault(_ s: Song) -> Bool { Self.occasions(s).isEmpty && Self.language(s) == libraryLanguage }
+    /// Imported songs still to review (for people who can edit): listed first and never hidden.
+    private func reviewing(_ s: Song) -> Bool { (session.currentTeam?.canEdit ?? false) && s.needsReview }
+    private var reviewCount: Int { songs.filter(reviewing).count }
     private func included(_ s: Song) -> Bool {
+        if reviewing(s) { return true }
         let occ = Self.occasions(s)
         return (occ.isEmpty || occ.contains { include.contains("occ:\($0)") })
             && (Self.language(s) == libraryLanguage || include.contains("lang:\(Self.language(s))"))
@@ -87,9 +92,12 @@ struct LibraryView: View {
         return pool
             .filter { q.isEmpty || matches($0, q) }
             .filter { !rotationOnly || ($0.metadata?.rotation ?? false) }
+            .filter { !reviewOnly || reviewing($0) }
             .filter(matchesOnly)
             .filter { activeThemes.isEmpty || Self.themes($0).contains(where: activeThemes.contains) }
             .sorted { a, b in
+                let ra = reviewing(a), rb = reviewing(b)
+                if ra != rb { return ra }
                 if sort == "recent" {
                     let la = lastUsed[a.id] ?? "", lb = lastUsed[b.id] ?? ""
                     if la != lb { return la > lb }
@@ -136,15 +144,29 @@ struct LibraryView: View {
                 } else if activeFilterCount > 0 {
                     activeSummary
                 }
+                if reviewCount > 0 {
+                    Button { withAnimation(.snappy) { reviewOnly.toggle() } } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "checklist")
+                            Text(reviewOnly ? "Showing songs to review" : "Needs review")
+                            Text("\(reviewCount)").foregroundStyle(.orange.opacity(0.7))
+                            Spacer()
+                            Text(reviewOnly ? "Show All" : "Show Only These").font(.caption).foregroundStyle(.secondary)
+                        }
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.orange)
+                    }
+                    .listRowBackground(Color.orange.opacity(reviewOnly ? 0.15 : 0.06))
+                }
                 ForEach(filtered) { song in
                     if adding.active {
                         HStack(spacing: 10) {
-                            NavigationLink(value: song) { SongRow(song: song, tag: tagLine(song), snippet: lyricQuery.flatMap { lyricLine(song, $0) }) }
+                            NavigationLink(value: song) { SongRow(song: song, tag: tagLine(song), snippet: lyricQuery.flatMap { lyricLine(song, $0) }, review: reviewing(song)) }
                             AddSongButton(song: song, model: adding)
                         }
                     } else {
                         NavigationLink(value: song) {
-                            SongRow(song: song, tag: tagLine(song), snippet: lyricQuery.flatMap { lyricLine(song, $0) })
+                            SongRow(song: song, tag: tagLine(song), snippet: lyricQuery.flatMap { lyricLine(song, $0) }, review: reviewing(song))
                         }
                     }
                 }
@@ -427,6 +449,8 @@ struct SongRow: View {
     var snippet: String? = nil
     /// Off in a set, where the row shows only the set's one key.
     var showKeys = true
+    /// An imported song not reviewed yet (shown to people who can edit).
+    var review = false
 
     /// Original key first, then saved keys: "G, A".
     private var keys: String {
@@ -442,9 +466,20 @@ struct SongRow: View {
             // Title · Artist on one line, like the web list (and the matching lyric under it).
             VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
+                if review {
+                    Circle().fill(.orange).frame(width: 8, height: 8)
+                        .accessibilityLabel("Needs review")
+                }
                 Text(song.title).font(.body.weight(.medium)).lineLimit(1).layoutPriority(1)
                 if let artist = song.artist, !artist.isEmpty {
                     Text("· \(artist)").font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                }
+                if review {
+                    Text("Review").font(.caption2.weight(.medium))
+                        .padding(.horizontal, 5).padding(.vertical, 1)
+                        .foregroundStyle(.orange)
+                        .background(.orange.opacity(0.15), in: Capsule())
+                        .lineLimit(1).fixedSize()
                 }
                 if let tag {
                     Text(tag).font(.caption2)
