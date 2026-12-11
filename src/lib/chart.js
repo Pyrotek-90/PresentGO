@@ -143,9 +143,17 @@ export function reconcileChart(rawLyrics, oldChart = '') {
 
   const used = new Set(sections.map(s => norm(s.label)))
   const lines = []
+  // Chord-only sections (an Intro or Turnaround with no words) stay where they were in the old
+  // chart: right after the section they followed. Ones with nothing before them lead.
   const extras = old.filter(sec => sec.label && !used.has(norm(sec.label)))
-  const lead = extras.filter(sec => /intro/i.test(sec.label))
-  const tail = extras.filter(sec => !/intro/i.test(sec.label))
+  const after = new Map()   // norm(label of the section before) -> chord-only sections that follow it
+  const lead = []
+  for (const sec of extras) {
+    const i = old.indexOf(sec)
+    const prev = old.slice(0, i).reverse().find(o => o.label && used.has(norm(o.label)))
+    if (!prev) lead.push(sec)
+    else { const k = norm(prev.label); if (!after.has(k)) after.set(k, []); after.get(k).push(sec) }
+  }
 
   const pushRaw = sec => {
     while (sec.raw.length && !sec.raw[sec.raw.length - 1].trim()) sec.raw.pop()
@@ -157,12 +165,22 @@ export function reconcileChart(rawLyrics, oldChart = '') {
     if (sec.label) lines.push(`[${sec.label}]`)
     // the same section in the old chart: by name, else (renamed) by position
     const oldSec = old.find(o => norm(o.label) === norm(sec.label)) || oldLyricSecs[si]
-    const oldLines = (oldSec?.entries || []).filter(e => e.lyric)
+    const entries = oldSec?.entries || []
+    const oldLines = entries.filter(e => e.lyric)
+    // Chord-only rows (an instrumental bar "| A D | E D |") stay after the line they followed.
+    const chordRowsAfter = k => {
+      const at = k < 0 ? -1 : entries.indexOf(oldLines[k])
+      const out = []
+      for (let x = at + 1; x < entries.length && !entries[x].lyric; x++) out.push(entries[x].chords)
+      return out
+    }
+    chordRowsAfter(-1).forEach(c => lines.push(c))
     let next = 0   // old lines are used in order
     for (const lyric of sec.lines) {
       let chords = byLabelAndText.get(`${norm(sec.label)}|${norm(lyric)}`) ?? null
+      let matched = -1
       const exact = oldLines.findIndex((e, k) => k >= next && norm(e.lyric) === norm(lyric))
-      if (exact >= 0) { next = exact + 1; chords ??= oldLines[exact].chords }
+      if (exact >= 0) { next = exact + 1; matched = exact; chords ??= oldLines[exact].chords }
       if (chords == null) chords = byText.get(norm(lyric)) ?? null
       if (chords == null) {
         // edited line: the most similar of the next few old lines in this section
@@ -173,14 +191,18 @@ export function reconcileChart(rawLyrics, oldChart = '') {
         }
         if (best >= 0) {
           next = best + 1
+          matched = best
           chords = oldLines[best].chords ? moveChords(oldLines[best].chords, oldLines[best].lyric, lyric) : ''
         }
       }
       lines.push(chords ?? '', lyric)
+      if (matched >= 0) chordRowsAfter(matched).forEach(c => lines.push(c))
     }
     lines.push('')
+    ;(after.get(norm(sec.label)) || []).forEach(pushRaw)
+    after.delete(norm(sec.label))
   })
-  tail.forEach(pushRaw)
+  for (const secs of after.values()) secs.forEach(pushRaw)
   return lines.join('\n').replace(/\n+$/, '\n')
 }
 
