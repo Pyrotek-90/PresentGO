@@ -288,13 +288,21 @@ struct SongViewer: View {
                 pageView(current)
                     .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
                     .contentShape(Rectangle())
-                    .onTapGesture { loc in loc.x < geo.size.width / 3 ? back() : forward() }
-                    .gesture(DragGesture(minimumDistance: 30).onEnded { v in
+                    // A high-priority tap, so nothing else on the page (focus, the swipe) can take it.
+                    .highPriorityGesture(SpatialTapGesture().onEnded { v in
+                        v.location.x < geo.size.width / 3 ? back() : forward()
+                    })
+                    .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { v in
                         guard abs(v.translation.width) > 50, abs(v.translation.width) > abs(v.translation.height) else { return }
                         v.translation.width < 0 ? forward() : back()
                     })
                     .onAppear { area = geo.size }
-                    .onChange(of: geo.size) { _, s in area = s; page = 0 }
+                    // A new size re-lays the song out; stay on the same page when it still exists (a small
+                    // change in the space around the page must never send you back to the first page).
+                    .onChange(of: geo.size) { _, s in
+                        area = s
+                        page = min(page, max(layout(index).pages.count - 1, 0))
+                    }
             }
             Divider().overlay(Theme.border)
             footer
@@ -302,12 +310,18 @@ struct SongViewer: View {
         .background(Color.black)
         .foregroundStyle(Color(white: 0.96))
         .preferredColorScheme(.dark)
-        .focusable()
-        .focused($focused)
-        .focusEffectDisabled()
-        .onKeyPress(keys: [.rightArrow, .downArrow, .pageDown, .space]) { _ in forward(); return .handled }
-        .onKeyPress(keys: [.leftArrow, .upArrow, .pageUp]) { _ in back(); return .handled }
-        .onKeyPress(.escape) { onClose?(); return .handled }
+        // Keys (arrows, Page Up / Down, Space — a Bluetooth foot pedal) go to a small view behind the
+        // page, so being focusable never stands between a finger and the page.
+        .background(alignment: .topLeading) {
+            Color.clear.frame(width: 1, height: 1)
+                .focusable()
+                .focused($focused)
+                .focusEffectDisabled()
+                .onKeyPress(keys: [.rightArrow, .downArrow, .pageDown, .space]) { _ in forward(); return .handled }
+                .onKeyPress(keys: [.leftArrow, .upArrow, .pageUp]) { _ in back(); return .handled }
+                .onKeyPress(.escape) { onClose?(); return .handled }
+                .accessibilityHidden(true)
+        }
         .onAppear { index = min(startIndex, max(entries.count - 1, 0)); focused = true }
         .onChange(of: modeRaw) { page = 0 }
         .onChange(of: sizeChords) { page = 0 }
