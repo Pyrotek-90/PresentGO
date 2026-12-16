@@ -436,6 +436,14 @@ function ControllerInner() {
   // Supabase Realtime channel — persists for the session
   useEffect(() => {
     const ch = openControlChannel(setId, {
+      // A phone remote (/sets/:id/remote) moves the slides too: follow it.
+      onControl: p => {
+        if (p.type === 'GOTO' && Number.isInteger(p.index)) setCurrent(p.index)
+        else if (p.type === 'SYNC') {
+          if (Number.isInteger(p.index)) setCurrent(p.index)
+          if (typeof p.blank === 'boolean') setBlank(p.blank)
+        }
+      },
       onStatus: payload => {
         if (payload.type === 'STATUS') { setCurrent(payload.current); setBlank(payload.blank) }
         // a presentation screen (or the TV) just opened: bring it to where we are
