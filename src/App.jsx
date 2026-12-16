@@ -13,6 +13,7 @@ import Songs from './pages/Songs'
 import SetEditor from './pages/SetEditor'
 import PresentMode from './pages/PresentMode'
 import Controller from './pages/Controller'
+import Remote from './pages/Remote'
 import ContentLibrary from './pages/ContentLibrary'
 import Settings from './pages/Settings'
 import Team from './pages/Team'
@@ -49,6 +50,7 @@ export default function App() {
               <Route path="/library" element={<Navigate to="/songs" replace />} />
               <Route path="/sets/:setId" element={<SetEditor />} />
               <Route path="/sets/:setId/control" element={<Controller />} />
+              <Route path="/sets/:setId/remote" element={<Remote />} />
               <Route path="/schedule" element={<Navigate to="/" replace />} />
               <Route path="/calendar" element={<Navigate to="/" replace />} />
               <Route path="/team" element={<Team />} />

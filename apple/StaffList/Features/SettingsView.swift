@@ -4,6 +4,7 @@ import Supabase
 struct SettingsView: View {
     @Environment(SessionStore.self) private var session
     @AppStorage("appearance") private var appearance = "dark"
+    @AppStorage("macTextSize") private var macTextSize = "auto"
     @AppStorage("viewerMode") private var viewerMode = "lyrics"
     @State private var exporting = false
     @State private var exportURL: URL?
@@ -34,6 +35,13 @@ struct SettingsView: View {
                         Text("System").tag("system")
                     } label: {
                         Label("Theme", systemImage: appearance == "light" ? "sun.max" : "moon")
+                    }
+                    if MacDisplays.isMac {
+                        Picker(selection: $macTextSize) {
+                            ForEach(MacTextSize.options) { o in Text(o.name).tag(o.id) }
+                        } label: {
+                            Label("Text Size", systemImage: "textformat.size")
+                        }
                     }
                 }
 

@@ -35,9 +35,22 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             build 2>&1 | tee build.log | grep -E "error:|warning: .*(deprecated|concurrency)|BUILD (SUCCEEDED|FAILED)" || true
           grep -q "BUILD SUCCEEDED" build.log
+      - name: Build for Mac (Mac Catalyst)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project apple/StaffList.xcodeproj \
+            -scheme StaffList \
+            -destination 'generic/platform=macOS,variant=Mac Catalyst' \
+            -configuration Debug \
+            CODE_SIGNING_ALLOWED=NO \
+            build 2>&1 | tee mac-build.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
+          grep -q "BUILD SUCCEEDED" mac-build.log
       - name: Upload build log
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: ios-build-log
-          path: build.log
+          path: |
+            build.log
+            mac-build.log

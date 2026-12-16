@@ -23,6 +23,12 @@ struct PresenterView: View {
     @State private var controlWidth: CGFloat = 0
     private var roomyControls: Bool { sizeClass == .regular && controlWidth >= 1000 }
     @FocusState private var focused: Bool
+    /// Mac: the Audience / Stage windows chosen for this presentation (reopened from the header).
+    @State private var screens: [PresentScreen] = []
+    @State private var showRemote = false
+    @State private var hostWindow: UIWindow?
+    @Environment(\.openWindow) private var openWindow
+    private var openScreens = PresentScreens.shared
 
     init(set: ServiceSet) { self.set = set }
 
@@ -35,8 +41,13 @@ struct PresenterView: View {
                 ContentUnavailableView("Couldn't open the presentation", systemImage: "wifi.exclamationmark", description: Text(error))
                     .overlay(alignment: .topLeading) { Button("Close") { dismiss() }.padding() }
             } else if !started {
-                ConnectStep(setName: set.name, slideCount: model.slides.count, tv: tv,
-                            onStart: { started = true; focused = true },
+                ConnectStep(setID: set.id, setName: set.name, slideCount: model.slides.count, tv: tv,
+                            onStart: { chosen in
+                                screens = chosen
+                                showScreens()
+                                started = true
+                                focused = true
+                            },
                             onBack: { Task { await model.stop(); dismiss() } })
             } else {
                 controller
@@ -62,6 +73,20 @@ struct PresenterView: View {
         .task { await load() }
         .onDisappear { Task { await model.stop() } }
         .fullScreenCover(isPresented: $showSlideFullScreen) { FullScreenSlide() }
+        .sheet(isPresented: $showRemote) { RemoteSheet(setID: set.id) }
+        .background(WindowFinder { hostWindow = $0 })
+    }
+
+    /// Mac: opens (or brings back) the Audience and Stage windows on their displays, then hands the
+    /// keyboard back to this window so the arrow keys and pedal keep working.
+    private func showScreens() {
+        guard !screens.isEmpty else { return }
+        for screen in screens { openWindow(id: PresentScreenWindow.id, value: screen) }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(1400))
+            if let hostWindow { MacDisplays.focus(hostWindow) }
+            focused = true
+        }
     }
 
     // MARK: - Controller
@@ -81,6 +106,11 @@ struct PresenterView: View {
             .overlay(alignment: .bottom) { Theme.border.frame(height: 1) }
             SlideGrid(group: groupForGrid, mode: gridMode)
         }
+        .background(GeometryReader { g in
+            Color.clear
+                .onAppear { windowHeight = g.size.height }
+                .onChange(of: g.size.height) { _, h in windowHeight = h }
+        })
         .onChange(of: model.currentGroup?.id) { _, id in selectedGroupID = id }
         .onAppear { selectedGroupID = model.currentGroup?.id }
     }
@@ -100,8 +130,8 @@ struct PresenterView: View {
             }
             Button { showSlideFullScreen = true } label: {
                 HStack(spacing: 5) {
-                    Image(systemName: "tv")
-                    Text(tv.connected ? "TV" : "No TV")
+                    Image(systemName: MacDisplays.isMac ? "display" : "tv")
+                    Text(tvLabel)
                 }
                 .font(.caption.weight(.medium))
                 .padding(.horizontal, 8).frame(height: 28)
@@ -110,6 +140,12 @@ struct PresenterView: View {
             }
             .buttonStyle(.plain)
             .help(tv.connected ? "The TV shows only the slide. Tap to also show it full screen here." : "No TV — Control Center → Screen Mirroring. Tap to show the slide full screen here.")
+            if MacDisplays.isMac && !screens.isEmpty && openScreens.open.count < Set(screens.map(\.role)).count {
+                headerChip("Reopen Displays", systemImage: "rectangle.on.rectangle") { showScreens() }
+                    .help("Open the Audience and Stage windows on their displays again")
+            }
+            headerChip("Remote", systemImage: "qrcode") { showRemote = true }
+                .help("Use a phone as a remote: scan the QR code")
             if sizeClass == .regular {
                 Text("Slide \(model.index + 1) of \(model.slides.count)").font(.caption).foregroundStyle(Theme.muted).monospacedDigit()
             }
@@ -125,6 +161,32 @@ struct PresenterView: View {
         .padding(.horizontal, 16)
         .frame(height: 52)
         .overlay(alignment: .bottom) { Theme.border.frame(height: 1) }
+    }
+
+    private var tvLabel: String {
+        if MacDisplays.isMac {
+            let open = openScreens.open
+            if open.contains(.audience) && open.contains(.stage) { return "Audience + Stage" }
+            if open.contains(.audience) { return "Audience" }
+            if open.contains(.stage) { return "Stage" }
+            return "No Display"
+        }
+        return tv.connected ? "TV" : "No TV"
+    }
+
+    private func headerChip(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: systemImage)
+                if sizeClass == .regular { Text(title) }
+            }
+            .font(.caption.weight(.medium))
+            .padding(.horizontal, 8).frame(height: 28)
+            .foregroundStyle(Theme.muted)
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Theme.border))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
     }
 
     private var topRow: some View {
@@ -147,8 +209,13 @@ struct PresenterView: View {
             .padding(.horizontal, 16)
             .padding(.top, 12)
         }
-        .frame(height: sizeClass == .regular ? 270 : 150)
+        .frame(height: sizeClass == .regular ? topHeight : 150)
     }
+
+    /// The Now Showing / Up Next row grows with the window (a large Mac display or iPad landscape),
+    /// leaving most of the room for the slide grid.
+    @State private var windowHeight: CGFloat = 0
+    private var topHeight: CGFloat { min(max(270, windowHeight * 0.4), 560) }
 
     private var upNextTitle: String {
         guard let next = model.next else { return "Up Next" }
@@ -359,6 +426,10 @@ private struct SlideGrid: View {
     let mode: String
     private var model = PresentationModel.shared
     @Environment(\.horizontalSizeClass) private var sizeClass
+    // Text view sizes follow the app's text size (larger on a Mac display).
+    @ScaledMetric(relativeTo: .body) private var lyricSize: CGFloat = 15
+    @ScaledMetric(relativeTo: .footnote) private var subSize: CGFloat = 12
+    @ScaledMetric(relativeTo: .caption2) private var labelSize: CGFloat = 10
 
     init(group: PresentationModel.Group?, mode: String) {
         self.group = group
@@ -425,18 +496,18 @@ private struct SlideGrid: View {
     private func textCard(_ slide: PresentSlide, _ i: Int, _ live: Bool) -> some View {
         VStack(spacing: 6) {
             HStack {
-                Text((slide.label ?? " ").uppercased()).font(.system(size: 10, weight: .semibold)).tracking(0.5)
+                Text((slide.label ?? " ").uppercased()).font(.system(size: labelSize, weight: .semibold)).tracking(0.5)
                     .foregroundStyle(live ? Theme.red : Color(white: 0.45))
                 Spacer()
-                Text("\(i + 1)").font(.system(size: 10)).foregroundStyle(Color(white: 0.35))
+                Text("\(i + 1)").font(.system(size: labelSize)).foregroundStyle(Color(white: 0.35))
             }
             if let image = slide.image, let url = URL(string: image) {
                 AsyncImage(url: url) { $0.resizable().scaledToFit() } placeholder: { Color.black }
                     .aspectRatio(16 / 9, contentMode: .fit)
             } else if slide.type == "welcome" {
                 VStack(spacing: 2) {
-                    Text(slide.title ?? "").font(.system(size: 15, weight: .bold))
-                    if let s = slide.subtitle { Text(s).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color(white: 0.62)) }
+                    Text(slide.title ?? "").font(.system(size: lyricSize, weight: .bold))
+                    if let s = slide.subtitle { Text(s).font(.system(size: subSize + 1, weight: .semibold)).foregroundStyle(Color(white: 0.62)) }
                 }
             } else if slide.lines.isEmpty {
                 Text("Blank").font(.subheadline.italic()).foregroundStyle(Color(white: 0.4))
@@ -444,9 +515,9 @@ private struct SlideGrid: View {
                 VStack(spacing: 4) {
                     ForEach(Array(slide.lines.enumerated()), id: \.offset) { n, line in
                         VStack(spacing: 1) {
-                            Text(line).font(.system(size: 15, weight: .bold))
+                            Text(line).font(.system(size: lyricSize, weight: .bold))
                             if let sub = slide.subs?[safe: n] ?? nil, !sub.isEmpty {
-                                Text("[\(sub)]").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color(white: 0.62))
+                                Text("[\(sub)]").font(.system(size: subSize, weight: .semibold)).foregroundStyle(Color(white: 0.62))
                             }
                         }
                     }
@@ -467,12 +538,16 @@ private struct SlideGrid: View {
 
 /// Before controlling: the web's "Presentation Mode" steps, with the TV's live status.
 private struct ConnectStep: View {
+    let setID: UUID
     let setName: String
     let slideCount: Int
     let tv: TVConnection
-    var onStart: () -> Void
+    var onStart: ([PresentScreen]) -> Void
     var onBack: () -> Void
     @Environment(\.horizontalSizeClass) private var sizeClass
+    /// Mac: the connected displays and what each one shows (remembered by display name).
+    @State private var displays: [MacDisplay] = []
+    @AppStorage("macDisplayRoles") private var rolesJSON = "{}"
 
     var body: some View {
         VStack(spacing: 0) {
@@ -490,29 +565,44 @@ private struct ConnectStep: View {
             ScrollView {
                 VStack(spacing: 20) {
                     VStack(spacing: 8) {
-                        Image(systemName: "wifi")
+                        Image(systemName: MacDisplays.isMac ? "display.2" : "wifi")
                             .font(.system(size: 26)).foregroundStyle(Theme.accentLight)
                             .frame(width: 56, height: 56)
                             .background(Theme.accent.opacity(0.2), in: RoundedRectangle(cornerRadius: 16))
                         Text("Presentation Mode").font(.title3.weight(.semibold))
-                        Text("Your program is ready (\(slideCount) slides). The TV shows only the Now Showing slide.")
+                        Text(MacDisplays.isMac
+                             ? "Your program is ready (\(slideCount) slides). Choose what each display shows."
+                             : "Your program is ready (\(slideCount) slides). The TV shows only the Now Showing slide.")
                             .font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
                     }
 
-                    step(1, "Connect to the same Wi-Fi") {
-                        bullet("Your \(device) and your Apple TV (or AirPlay TV) must be on the **same Wi-Fi network**, or AirPlay won't find the TV.")
+                    if MacDisplays.isMac {
+                        macSteps
+                    } else {
+                        step(1, "Connect to the same Wi-Fi") {
+                            bullet("Your \(device) and your Apple TV (or AirPlay TV) must be on the **same Wi-Fi network**, or AirPlay won't find the TV.")
+                        }
+                        step(2, "Turn on Screen Mirroring") {
+                            bullet("Swipe down from the top-right corner to open **Control Center** → tap **Screen Mirroring** → choose your TV.")
+                            bullet("The TV shows **only the Now Showing slide**, full screen. Your \(device) keeps the controller with Up Next, the run order and all your slides.")
+                            tvStatus
+                        }
+                        step(3, "Run the service from here") {
+                            bullet("Tap a slide to put it on the TV. **Blank** clears the TV; **Loop** cycles the current item.")
+                            bullet("Keep StaffList open on this screen while presenting. If you switch apps, iOS goes back to mirroring the whole screen.")
+                        }
                     }
-                    step(2, "Turn on Screen Mirroring") {
-                        bullet("Swipe down from the top-right corner to open **Control Center** → tap **Screen Mirroring** → choose your TV.")
-                        bullet("The TV shows **only the Now Showing slide**, full screen. Your \(device) keeps the controller with Up Next, the run order and all your slides.")
-                        tvStatus
-                    }
-                    step(3, "Run the service from here") {
-                        bullet("Tap a slide to put it on the TV. **Blank** clears the TV; **Loop** cycles the current item.")
-                        bullet("Keep StaffList open on this screen while presenting. If you switch apps, iOS goes back to mirroring the whole screen.")
+                    step(4, "Use your phone as a remote (optional)") {
+                        HStack(alignment: .center, spacing: 16) {
+                            RemoteQRCard(setID: setID, size: 120)
+                            VStack(alignment: .leading, spacing: 8) {
+                                bullet("Scan with the phone's camera. It opens the **Remote**: Prev, Next, Blank, sections and songs.")
+                                bullet("Pair a phone any time from **Remote** at the top of the controller.")
+                            }
+                        }
                     }
 
-                    Button(action: onStart) {
+                    Button { onStart(chosenScreens) } label: {
                         Label("Start Controlling", systemImage: "arrow.right")
                             .labelStyle(TrailingIconLabelStyle())
                             .font(.headline)
@@ -521,10 +611,10 @@ private struct ConnectStep: View {
                             .foregroundStyle(.white)
                     }
                     .buttonStyle(.plain)
-                    Text("No display? You can still use the controller to rehearse, and connect the TV at any time.")
+                    Text(MacDisplays.isMac ? "No second display? You can still use the controller to rehearse, and connect one at any time." : "No display? You can still use the controller to rehearse, and connect the TV at any time.")
                         .font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
                 }
-                .frame(maxWidth: 520)
+                .frame(maxWidth: MacDisplays.isMac ? 640 : 520)
                 .padding(24)
                 .frame(maxWidth: .infinity)
             }
@@ -532,6 +622,111 @@ private struct ConnectStep: View {
     }
 
     private var device: String { sizeClass == .regular ? "iPad" : "iPhone" }
+
+    // MARK: Mac displays
+
+    @ViewBuilder private var macSteps: some View {
+        step(1, "Connect your displays") {
+            bullet("Plug the projector or TV into the Mac (**HDMI** or **USB-C**). It appears below by itself.")
+            bullet("In **System Settings → Displays**, use it as an **extended display**, not a mirror.")
+        }
+        step(2, "Choose what each display shows") {
+            VStack(spacing: 8) {
+                ForEach(displays) { d in displayRow(d) }
+            }
+            if displays.count < 2 {
+                HStack(spacing: 8) {
+                    Circle().fill(Color(white: 0.33)).frame(width: 8, height: 8)
+                    Text("Only this display is connected. Waiting for a projector or TV…")
+                }
+                .font(.subheadline).foregroundStyle(Theme.muted)
+                .padding(.horizontal, 12).padding(.vertical, 10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.border))
+            }
+        }
+        step(3, "Run the service from here") {
+            bullet("**Audience** shows only the slide; **Stage** shows the current and next slide for the singers and band. Both open full screen on their display.")
+            bullet("Click a slide to put it on screen, or use the arrow keys, Space or a foot pedal. **B** blanks the audience screen.")
+        }
+        .onAppear { refreshDisplays() }
+        .onReceive(NotificationCenter.default.publisher(for: MacDisplays.changed)) { _ in refreshDisplays() }
+    }
+
+    private func displayRow(_ d: MacDisplay) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: d.isMain ? "laptopcomputer" : "display")
+                .font(.title3).foregroundStyle(Theme.accentLight).frame(width: 32)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(d.name).font(.subheadline.weight(.medium)).lineLimit(1)
+                Text(d.isMain ? "\(d.sizeText) · This display" : d.sizeText).font(.caption).foregroundStyle(Theme.muted)
+            }
+            Spacer(minLength: 8)
+            if d.isMain {
+                Text("Controller").font(.subheadline.weight(.medium)).foregroundStyle(Theme.muted)
+            } else {
+                Menu {
+                    Picker("Shows", selection: roleBinding(d)) {
+                        ForEach(PresentScreen.Role.allCases) { r in
+                            Label("\(r.title) — \(r.detail)", systemImage: r.icon).tag(r.rawValue)
+                        }
+                        Label("Not used", systemImage: "nosign").tag("off")
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(roleName(roles[d.name] ?? "off"))
+                        Image(systemName: "chevron.up.chevron.down").font(.caption)
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 12).frame(minHeight: 34)
+                    .foregroundStyle((roles[d.name] ?? "off") == "off" ? Theme.muted : Theme.accentLight)
+                    .background(Theme.accent.opacity((roles[d.name] ?? "off") == "off" ? 0 : 0.2), in: RoundedRectangle(cornerRadius: 8))
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke((roles[d.name] ?? "off") == "off" ? Theme.border : Theme.accent))
+                }
+            }
+        }
+        .padding(12)
+        .background(Color.white.opacity(0.03), in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.border))
+    }
+
+    private func roleName(_ id: String) -> String { PresentScreen.Role(rawValue: id)?.title ?? "Not used" }
+
+    private var roles: [String: String] {
+        (try? JSONDecoder().decode([String: String].self, from: Data(rolesJSON.utf8))) ?? [:]
+    }
+
+    private func roleBinding(_ d: MacDisplay) -> Binding<String> {
+        Binding(get: { roles[d.name] ?? "off" }, set: { value in
+            var r = roles
+            // One display per role: choosing Audience here frees it on any other display.
+            if value != "off" { for (k, v) in r where v == value && k != d.name { r[k] = "off" } }
+            r[d.name] = value
+            rolesJSON = (try? String(data: JSONEncoder().encode(r), encoding: .utf8)) ?? "{}"
+        })
+    }
+
+    /// New displays get a role by themselves: the first extra one Audience, the next Stage.
+    private func refreshDisplays() {
+        displays = MacDisplays.all()
+        var r = roles
+        let extras = displays.filter { !$0.isMain }
+        for d in extras where r[d.name] == nil {
+            let used = Set(extras.compactMap { r[$0.name] })
+            r[d.name] = !used.contains("audience") ? "audience" : !used.contains("stage") ? "stage" : "off"
+        }
+        let json = (try? String(data: JSONEncoder().encode(r), encoding: .utf8)) ?? "{}"
+        if json != rolesJSON { rolesJSON = json }
+    }
+
+    /// The windows to open when presenting starts.
+    private var chosenScreens: [PresentScreen] {
+        guard MacDisplays.isMac else { return [] }
+        let r = roles
+        return displays.filter { !$0.isMain }.compactMap { d in
+            PresentScreen.Role(rawValue: r[d.name] ?? "off").map { PresentScreen(role: $0, displayID: d.id) }
+        }
+    }
 
     private var tvStatus: some View {
         HStack(spacing: 8) {

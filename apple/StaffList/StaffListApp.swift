@@ -13,6 +13,12 @@ struct StaffListApp: App {
                 .task { await session.observeAuth() }
                 .tint(.staffTeal)
                 .preferredColorScheme(appearance == "light" ? .light : appearance == "system" ? nil : .dark)
+                .modifier(MacTextSize())
+        }
+
+        // Mac: the Audience and Stage windows, each full screen on its own display (Present/MacDisplays.swift).
+        WindowGroup("Presentation", id: PresentScreenWindow.id, for: PresentScreen.self) { $screen in
+            PresentScreenWindow(screen: screen)
         }
     }
 }

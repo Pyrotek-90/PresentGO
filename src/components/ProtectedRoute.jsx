@@ -19,7 +19,16 @@ export default function ProtectedRoute() {
   if (loading) return <Spinner />
   // Signed out: on the web, the site's front door is the landing page (its Log in button opens
   // the sign-in screen). The iPad / iPhone app goes straight to sign-in.
-  if (!user) return pathname === '/' && !isNativeApp() ? <Landing /> : <Navigate to="/auth" replace />
+  if (!user) {
+    // Remember where they were going (a phone that scanned the remote's QR code), to return after sign-in.
+    if (pathname !== '/') { try { sessionStorage.setItem('afterAuth', pathname) } catch { /* ignore */ } }
+    return pathname === '/' && !isNativeApp() ? <Landing /> : <Navigate to="/auth" replace />
+  }
+  const after = (() => { try { return sessionStorage.getItem('afterAuth') } catch { return null } })()
+  if (after && pathname === '/') {
+    try { sessionStorage.removeItem('afterAuth') } catch { /* ignore */ }
+    return <Navigate to={after} replace />
+  }
   if (church.loading) return <Spinner />
   // Signed in but not part of any church yet: start one, or wait to be added to a team.
   if (!church.legacy && !church.churches.length) return <ChurchSetup />
