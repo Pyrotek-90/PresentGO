@@ -26,6 +26,8 @@ struct PresenterView: View {
     /// Mac: the Audience / Stage windows chosen for this presentation (reopened from the header).
     @State private var screens: [PresentScreen] = []
     @State private var showRemote = false
+    /// Screen Mirroring: this device shows the slide full screen (mirrored to the TV), a phone controls it.
+    @State private var mirroring = false
     @State private var hostWindow: UIWindow?
     @Environment(\.openWindow) private var openWindow
     private var openScreens = PresentScreens.shared
@@ -48,7 +50,10 @@ struct PresenterView: View {
                                 started = true
                                 focused = true
                             },
+                            onMirror: { setMirroring(true); started = true; focused = true },
                             onBack: { Task { await model.stop(); dismiss() } })
+            } else if mirroring {
+                MirrorSlide(onExit: { setMirroring(false) })
             } else {
                 controller
             }
@@ -69,12 +74,25 @@ struct PresenterView: View {
             guard started else { return .ignored }
             model.toggleBlank(); return .handled
         }
-        .onKeyPress(.escape) { endPresentation(); return .handled }
+        .onKeyPress(.escape) {
+            if mirroring { setMirroring(false) } else { endPresentation() }
+            return .handled
+        }
+        .statusBarHidden(mirroring)
+        .persistentSystemOverlays(mirroring ? .hidden : .automatic)
+        .onChange(of: started) { _, on in UIApplication.shared.isIdleTimerDisabled = on }
+        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
         .task { await load() }
         .onDisappear { Task { await model.stop() } }
         .fullScreenCover(isPresented: $showSlideFullScreen) { FullScreenSlide() }
         .sheet(isPresented: $showRemote) { RemoteSheet(setID: set.id) }
         .background(WindowFinder { hostWindow = $0 })
+    }
+
+    private func setMirroring(_ on: Bool) {
+        withAnimation(.easeInOut(duration: 0.2)) { mirroring = on }
+        if MacDisplays.isMac, let hostWindow { MacDisplays.setFullScreen(hostWindow, on) }
+        focused = true
     }
 
     /// Mac: opens (or brings back) the Audience and Stage windows on their displays, then hands the
@@ -144,6 +162,8 @@ struct PresenterView: View {
                 headerChip("Reopen Displays", systemImage: "rectangle.on.rectangle") { showScreens() }
                     .help("Open the Audience and Stage windows on their displays again")
             }
+            headerChip("Show Slide", systemImage: "rectangle.inset.filled") { setMirroring(true) }
+                .help("Show the slide full screen on this \(MacDisplays.isMac ? "Mac" : "device") (for Screen Mirroring)")
             headerChip("Remote", systemImage: "qrcode") { showRemote = true }
                 .help("Use a phone as a remote: scan the QR code")
             if sizeClass == .regular {
@@ -542,18 +562,26 @@ private struct ConnectStep: View {
     let setName: String
     let slideCount: Int
     let tv: TVConnection
+    /// Wired: start the controller (with the Audience / Stage windows chosen on a Mac).
     var onStart: ([PresentScreen]) -> Void
+    /// Mirroring: this device becomes the full-screen slide, controlled from a phone.
+    var onMirror: () -> Void
     var onBack: () -> Void
     @Environment(\.horizontalSizeClass) private var sizeClass
     /// Mac: the connected displays and what each one shows (remembered by display name).
     @State private var displays: [MacDisplay] = []
     @AppStorage("macDisplayRoles") private var rolesJSON = "{}"
+    /// How the screen is connected: nil (asking), "mirror" or "wired".
+    @State private var mode: String?
+    private var model = PresentationModel.shared
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                Button(action: onBack) { Label("Program", systemImage: "arrow.left").font(.subheadline) }
-                    .buttonStyle(.plain).foregroundStyle(Theme.muted)
+                Button { if mode == nil { onBack() } else { withAnimation(.snappy) { mode = nil } } } label: {
+                    Label(mode == nil ? "Program" : "Back", systemImage: "arrow.left").font(.subheadline)
+                }
+                .buttonStyle(.plain).foregroundStyle(Theme.muted)
                 Image(systemName: "tv").foregroundStyle(Theme.accent)
                 Text(setName).font(.subheadline.weight(.medium)).lineLimit(1)
                 Text("· Presentation Mode").font(.caption).foregroundStyle(Theme.muted)
@@ -564,61 +592,158 @@ private struct ConnectStep: View {
 
             ScrollView {
                 VStack(spacing: 20) {
-                    VStack(spacing: 8) {
-                        Image(systemName: MacDisplays.isMac ? "display.2" : "wifi")
-                            .font(.system(size: 26)).foregroundStyle(Theme.accentLight)
-                            .frame(width: 56, height: 56)
-                            .background(Theme.accent.opacity(0.2), in: RoundedRectangle(cornerRadius: 16))
-                        Text("Presentation Mode").font(.title3.weight(.semibold))
-                        Text(MacDisplays.isMac
-                             ? "Your program is ready (\(slideCount) slides). Choose what each display shows."
-                             : "Your program is ready (\(slideCount) slides). The TV shows only the Now Showing slide.")
-                            .font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+                    switch mode {
+                    case "mirror"?: mirrorSteps
+                    case "wired"?: wiredSteps
+                    default: chooser
                     }
-
-                    if MacDisplays.isMac {
-                        macSteps
-                    } else {
-                        step(1, "Connect to the same Wi-Fi") {
-                            bullet("Your \(device) and your Apple TV (or AirPlay TV) must be on the **same Wi-Fi network**, or AirPlay won't find the TV.")
-                        }
-                        step(2, "Turn on Screen Mirroring") {
-                            bullet("Swipe down from the top-right corner to open **Control Center** → tap **Screen Mirroring** → choose your TV.")
-                            bullet("The TV shows **only the Now Showing slide**, full screen. Your \(device) keeps the controller with Up Next, the run order and all your slides.")
-                            tvStatus
-                        }
-                        step(3, "Run the service from here") {
-                            bullet("Tap a slide to put it on the TV. **Blank** clears the TV; **Loop** cycles the current item.")
-                            bullet("Keep StaffList open on this screen while presenting. If you switch apps, iOS goes back to mirroring the whole screen.")
-                        }
-                    }
-                    step(4, "Use your phone as a remote (optional)") {
-                        HStack(alignment: .center, spacing: 16) {
-                            RemoteQRCard(setID: setID, size: 120)
-                            VStack(alignment: .leading, spacing: 8) {
-                                bullet("Scan with the phone's camera. It opens the **Remote**: Prev, Next, Blank, sections and songs.")
-                                bullet("Pair a phone any time from **Remote** at the top of the controller.")
-                            }
-                        }
-                    }
-
-                    Button { onStart(chosenScreens) } label: {
-                        Label("Start Controlling", systemImage: "arrow.right")
-                            .labelStyle(TrailingIconLabelStyle())
-                            .font(.headline)
-                            .frame(maxWidth: .infinity, minHeight: 48)
-                            .background(Theme.accent, in: RoundedRectangle(cornerRadius: 10))
-                            .foregroundStyle(.white)
-                    }
-                    .buttonStyle(.plain)
-                    Text(MacDisplays.isMac ? "No second display? You can still use the controller to rehearse, and connect one at any time." : "No display? You can still use the controller to rehearse, and connect the TV at any time.")
-                        .font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
                 }
-                .frame(maxWidth: MacDisplays.isMac ? 640 : 520)
+                .frame(maxWidth: MacDisplays.isMac ? 640 : 560)
                 .padding(24)
                 .frame(maxWidth: .infinity)
             }
         }
+        // Mirroring: as soon as a phone remote joins, go to the full-screen slide.
+        .onChange(of: model.remoteConnected) { _, on in if on && mode == "mirror" { onMirror() } }
+    }
+
+    private var thisDevice: String { MacDisplays.isMac ? "Mac" : device }
+
+    // MARK: 1. Mirroring or wired?
+
+    private var chooser: some View {
+        VStack(spacing: 16) {
+            intro(icon: "tv", "How is the screen connected?",
+                  "Your program is ready (\(slideCount) slides).")
+            choice(icon: "airplayvideo", title: "Screen Mirroring (AirPlay)",
+                   text: "This \(thisDevice) shows the slides full screen and is mirrored to the TV. Your phone is the remote: the program, song structure, Next and Back.") {
+                withAnimation(.snappy) { mode = "mirror" }
+            }
+            choice(icon: "cable.connector", title: "Wired (HDMI / USB-C)",
+                   text: MacDisplays.isMac
+                     ? "Choose which connected display is the Audience screen and which is the Stage screen. This Mac keeps the controller."
+                     : "The TV shows only the slide; this \(device) keeps the controller with Up Next, the run order and all your slides.") {
+                withAnimation(.snappy) { mode = "wired" }
+            }
+            Button { onStart([]) } label: {
+                Text("No screen yet? Open the controller to rehearse").font(.subheadline).foregroundStyle(Theme.accentLight)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func intro(icon: String, _ title: String, _ text: String) -> some View {
+        VStack(spacing: 8) {
+            Image(systemName: icon)
+                .font(.system(size: 26)).foregroundStyle(Theme.accentLight)
+                .frame(width: 56, height: 56)
+                .background(Theme.accent.opacity(0.2), in: RoundedRectangle(cornerRadius: 16))
+            Text(title).font(.title3.weight(.semibold)).multilineTextAlignment(.center)
+            Text(text).font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+        }
+    }
+
+    private func choice(icon: String, title: String, text: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(alignment: .top, spacing: 14) {
+                Image(systemName: icon).font(.title2).foregroundStyle(Theme.accentLight)
+                    .frame(width: 48, height: 48)
+                    .background(Theme.accent.opacity(0.2), in: RoundedRectangle(cornerRadius: 12))
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title).font(.headline).foregroundStyle(.white)
+                    Text(text).font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.leading)
+                }
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right").foregroundStyle(Theme.muted).padding(.top, 14)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.border))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: 2a. Mirroring: pair the phone, then show the slide
+
+    @ViewBuilder private var mirrorSteps: some View {
+        intro(icon: "airplayvideo", "Screen Mirroring", "Mirror this \(thisDevice) to the TV, then pair your phone as the remote.")
+        step(1, "Mirror to the TV") {
+            if MacDisplays.isMac {
+                bullet("Click **Control Center** in the menu bar → **Screen Mirroring** → choose your TV.")
+            } else {
+                bullet("Your \(device) and the Apple TV (or AirPlay TV) must be on the **same Wi-Fi**.")
+                bullet("Open **Control Center** → **Screen Mirroring** → choose your TV.")
+            }
+        }
+        step(2, "Pair your phone as the remote") {
+            HStack(alignment: .center, spacing: 18) {
+                RemoteQRCard(setID: setID, size: 150)
+                VStack(alignment: .leading, spacing: 10) {
+                    bullet("Scan with the phone's camera. It opens the remote in the StaffList app (or the website).")
+                    bullet("The remote shows the **program**, each song's **structure**, and **Next**, **Back** and **Blank**.")
+                    remoteStatus
+                }
+            }
+        }
+        Text("When the phone connects, this \(thisDevice) switches to the full-screen slide. Tap its left or right edge to move, swipe down (or press Esc) for the controller.")
+            .font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+        HStack(spacing: 10) {
+            Button { onStart([]) } label: {
+                Text("Use the controller").font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 46)
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.border))
+            }
+            Button(action: onMirror) {
+                Label("Show the slide", systemImage: "arrow.right")
+                    .labelStyle(TrailingIconLabelStyle())
+                    .font(.headline)
+                    .frame(maxWidth: .infinity, minHeight: 46)
+                    .background(Theme.accent, in: RoundedRectangle(cornerRadius: 10))
+                    .foregroundStyle(.white)
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var remoteStatus: some View {
+        let on = model.remoteConnected
+        return HStack(spacing: 8) {
+            if on { Image(systemName: "checkmark.circle.fill") } else { ProgressView().controlSize(.small).tint(Theme.muted) }
+            Text(on ? "Phone connected" : "Waiting for your phone…")
+        }
+        .font(.subheadline.weight(.medium))
+        .foregroundStyle(on ? Theme.green : Theme.muted)
+    }
+
+    // MARK: 2b. Wired
+
+    @ViewBuilder private var wiredSteps: some View {
+        if MacDisplays.isMac {
+            intro(icon: "display.2", "Wired displays", "Choose what each display shows.")
+            macSteps
+        } else {
+            intro(icon: "cable.connector", "Wired connection", "The TV shows only the Now Showing slide.")
+            step(1, "Connect the TV") {
+                bullet("Plug the TV or projector into the \(device) with a **USB-C** (or Lightning) **to HDMI adapter**.")
+                bullet("The TV shows **only the slide**, full screen. Your \(device) keeps the controller.")
+                tvStatus
+            }
+            step(2, "Run the service from here") {
+                bullet("Tap a slide to put it on the TV. **Blank** clears the TV; **Loop** cycles the current item.")
+                bullet("Pair a phone as a remote any time from **Remote** at the top of the controller.")
+            }
+        }
+        Button { onStart(chosenScreens) } label: {
+            Label("Start Presenting", systemImage: "arrow.right")
+                .labelStyle(TrailingIconLabelStyle())
+                .font(.headline)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .background(Theme.accent, in: RoundedRectangle(cornerRadius: 10))
+                .foregroundStyle(.white)
+        }
+        .buttonStyle(.plain)
     }
 
     private var device: String { sizeClass == .regular ? "iPad" : "iPhone" }
@@ -787,6 +912,56 @@ private struct FullScreenSlide: View {
         }
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
+    }
+}
+
+// MARK: - Mirroring: the slide on this screen
+
+/// Screen Mirroring: this iPad (or Mac) is the audience screen, mirrored to the TV, and a phone
+/// is the remote. Tap the right two-thirds for the next slide, the left third to go back; swipe
+/// down (or Esc) for the controller.
+private struct MirrorSlide: View {
+    var onExit: () -> Void
+    private var model = PresentationModel.shared
+    @State private var hint = true
+
+    init(onExit: @escaping () -> Void) { self.onExit = onExit }
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack {
+                Color.black.ignoresSafeArea()
+                SlideView(slide: model.current, blank: model.blank, fit: model.fit(for: model.current))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .contentShape(Rectangle())
+            .highPriorityGesture(SpatialTapGesture().onEnded { v in
+                hint = false
+                if v.location.x < geo.size.width / 3 { model.previousSlide() } else { model.nextSlide() }
+            })
+            .simultaneousGesture(DragGesture(minimumDistance: 40).onEnded { v in
+                if v.translation.height > 120 { onExit() }
+            })
+            .overlay(alignment: .bottom) {
+                if hint {
+                    Text(model.remoteConnected
+                         ? "Phone remote connected · swipe down or press Esc for the controller"
+                         : "Tap the edges to move · swipe down or press Esc for the controller")
+                        .font(.caption).foregroundStyle(.white.opacity(0.6))
+                        .padding(.horizontal, 12).padding(.vertical, 6)
+                        .background(.white.opacity(0.08), in: Capsule())
+                        .padding(.bottom, 20)
+                        .transition(.opacity)
+                }
+            }
+        }
+        .ignoresSafeArea()
+        .animation(.easeInOut(duration: 0.2), value: model.index)
+        .animation(.easeInOut(duration: 0.2), value: model.blank)
+        .task {
+            try? await Task.sleep(for: .seconds(4))
+            withAnimation { hint = false }
+        }
     }
 }
 

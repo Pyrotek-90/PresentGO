@@ -1,0 +1,12 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["254VWGVZP6.app.stafflist"],
+        "components": [
+          { "/": "/sets/*/remote", "comment": "Phone remote from the presenter's QR code" }
+        ]
+      }
+    ]
+  }
+}

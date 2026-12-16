@@ -19,7 +19,7 @@ export default function Remote() {
   const [blank, setBlank] = useState(false)
   const [linked, setLinked] = useState(false)     // heard from the presenting device
   const [error, setError] = useState(null)
-  const [showSongs, setShowSongs] = useState(false)
+  const [showSongs, setShowSongs] = useState(true)
   const channel = useRef(null)
   const state = useRef({ current: 0, blank: false })
   state.current = { current, blank }
@@ -62,7 +62,7 @@ export default function Remote() {
     })
     channel.current = ch
     // Ask the presenting device where it is (it answers with SYNC); again in case it was still connecting.
-    const hello = () => ch.sendStatus({ type: 'HELLO' })
+    const hello = () => ch.sendStatus({ type: 'HELLO', role: 'remote' })
     const t1 = setTimeout(hello, 600)
     const t2 = setTimeout(hello, 2500)
     const onVisible = () => { if (document.visibilityState === 'visible') hello() }

@@ -21,6 +21,8 @@ final class PresentationModel {
     private(set) var blank = false
     private(set) var offline = false
     private(set) var connected = false
+    /// A phone remote has joined this presentation (it says HELLO with role "remote").
+    private(set) var remoteConnected = false
     /// True while a presentation is open (the TV shows slides only then; otherwise it mirrors).
     private(set) var active = false
 
@@ -109,6 +111,7 @@ final class PresentationModel {
         if let channel { await supabase.removeChannel(channel) }
         channel = nil
         connected = false
+        remoteConnected = false
         active = false
         NotificationCenter.default.post(name: .presentationChanged, object: nil)
     }
@@ -192,6 +195,7 @@ final class PresentationModel {
     private func receiveStatus(_ p: JSONObject) {
         guard isNew(p), let type = p["type"]?.stringValue else { return }
         if type == "HELLO" {
+            if p["role"]?.stringValue == "remote" { remoteConnected = true }
             // Another screen opened: bring it to where we are.
             send(event: "control", ["type": .string("SYNC"), "index": .integer(index), "blank": .bool(blank)])
         } else if type == "STATUS" {

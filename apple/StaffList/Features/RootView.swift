@@ -26,6 +26,7 @@ struct MainTabView: View {
 
     @State private var visited: Set<String> = ["sets"]
     @State private var chrome = ChromeState()
+    @State private var remote: RemoteTarget?
 
     private var tabs: [(id: String, title: String)] {
         var t = [("sets", "Sets"), ("songs", "Songs")]
@@ -40,6 +41,14 @@ struct MainTabView: View {
         }
         .id(session.currentTeam?.id)   // reload every tab when the team changes
         .environment(chrome)
+        // The presenter's QR code (stafflist.app/sets/<id>/remote) opens the phone remote here.
+        .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+            if let url = activity.webpageURL, let id = RemoteLink.setID(from: url) { remote = RemoteTarget(id: id) }
+        }
+        .onOpenURL { url in
+            if let id = RemoteLink.setID(from: url) { remote = RemoteTarget(id: id) }
+        }
+        .fullScreenCover(item: $remote) { target in RemoteView(setID: target.id) }
     }
 
     @ViewBuilder private func page(_ id: String) -> some View {

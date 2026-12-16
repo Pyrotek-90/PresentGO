@@ -106,6 +106,15 @@ enum MacDisplays {
         #endif
     }
 
+    /// Screen Mirroring on the Mac: the controller window full screen (or back).
+    @MainActor
+    static func setFullScreen(_ window: UIWindow, _ on: Bool) {
+        #if targetEnvironment(macCatalyst)
+        guard let ns = nsWindow(for: window), isFullScreen(ns) != on else { return }
+        _ = ns.perform(NSSelectorFromString("toggleFullScreen:"), with: nil)
+        #endif
+    }
+
     /// Brings a window back to the front with the keyboard (the controller, after the
     /// presentation windows open, so the arrow keys and pedal keep working).
     @MainActor

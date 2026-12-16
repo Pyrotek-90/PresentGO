@@ -338,6 +338,7 @@ struct SetDetailView: View {
     @State private var error: String?
     @State private var presenting = false
     @State private var showingCharts = false
+    @State private var usingRemote = false
 
     @State private var arranging: SetItem?
     @State private var notice: String?
@@ -364,6 +365,9 @@ struct SetDetailView: View {
                     .help("Song Viewer: step through the songs in order")
                     .disabled(!items.contains { $0.type == "song" })
                 if session.team(for: set)?.canPresent ?? false {
+                    HeaderIconButton("Remote", systemImage: "iphone.radiowaves.left.and.right") { usingRemote = true }
+                        .help("Phone remote: control this set while an iPad or Mac presents it")
+                        .disabled(items.isEmpty)
                     HeaderIconButton("Present", systemImage: "play.display") { presenting = true }
                         .disabled(items.isEmpty)
                 }
@@ -372,6 +376,7 @@ struct SetDetailView: View {
         }
         .fullScreenCover(isPresented: $presenting) { PresenterView(set: set) }
         .fullScreenCover(isPresented: $showingCharts) { SetChartsView(set: set) }
+        .fullScreenCover(isPresented: $usingRemote) { RemoteView(setID: set.id) }
         .sheet(item: $sheet) { kind in sheetView(kind) }
         .sheet(item: $songOptions) { item in
             if let id = item.songId, let song = songs[id] {
