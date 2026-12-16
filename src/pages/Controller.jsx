@@ -439,6 +439,7 @@ function ControllerInner() {
       // A phone remote (/sets/:id/remote) moves the slides too: follow it.
       onControl: p => {
         if (p.type === 'GOTO' && Number.isInteger(p.index)) setCurrent(p.index)
+        else if (p.type === 'LOOP' && typeof p.on === 'boolean') setLooping(p.on)
         else if (p.type === 'SYNC') {
           if (Number.isInteger(p.index)) setCurrent(p.index)
           if (typeof p.blank === 'boolean') setBlank(p.blank)

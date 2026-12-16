@@ -45,7 +45,12 @@ final class PresentationModel {
     private(set) var groups: [Group] = []
     private var fits: [String: SlideFit] = [:]
     /// Loop: cycle the current item's slides every `loopSeconds` (paused while blanked).
-    var looping = false { didSet { restartLoop() } }
+    var looping = false {
+        didSet {
+            restartLoop()
+            if oldValue != looping { sendStatus() }   // the phone remote shows Loop on / off
+        }
+    }
     static let loopSeconds: Double = 6
     private var loopTask: Task<Void, Never>?
 
@@ -185,6 +190,7 @@ final class PresentationModel {
         case "NEXT": index = clamp(index + 1)
         case "PREV": index = clamp(index - 1)
         case "BLANK": blank.toggle()
+        case "LOOP": if case .bool(let on)? = p["on"] { looping = on }   // from the phone remote
         case "SYNC":
             if let i = p["index"]?.intValue { index = clamp(i) }
             if case .bool(let b)? = p["blank"] { blank = b }
@@ -198,6 +204,7 @@ final class PresentationModel {
             if p["role"]?.stringValue == "remote" { remoteConnected = true }
             // Another screen opened: bring it to where we are.
             send(event: "control", ["type": .string("SYNC"), "index": .integer(index), "blank": .bool(blank)])
+            sendStatus()
         } else if type == "STATUS" {
             if let i = p["current"]?.intValue { index = clamp(i) }
             if case .bool(let b)? = p["blank"] { blank = b }
@@ -205,7 +212,8 @@ final class PresentationModel {
     }
 
     private func sendStatus() {
-        send(event: "status", ["type": .string("STATUS"), "current": .integer(index), "blank": .bool(blank), "total": .integer(slides.count)])
+        send(event: "status", ["type": .string("STATUS"), "current": .integer(index), "blank": .bool(blank),
+                               "total": .integer(slides.count), "looping": .bool(looping)])
     }
 
     private func send(event: String, _ payload: JSONObject) {

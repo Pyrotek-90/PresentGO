@@ -16,6 +16,8 @@ final class RemoteModel {
     private(set) var slides: [PresentSlide] = []
     private(set) var index = 0
     private(set) var blank = false
+    /// The presenter is looping the current item (announcements).
+    private(set) var looping = false
     /// Heard from the presenting device.
     private(set) var linked = false
     private(set) var loading = true
@@ -76,6 +78,16 @@ final class RemoteModel {
         send("control", ["type": .string("SYNC"), "index": .integer(index), "blank": .bool(blank)])
     }
 
+    func setLoop(_ on: Bool) {
+        looping = on
+        send("control", ["type": .string("LOOP"), "on": .bool(on)])
+    }
+
+    /// The section labels of one program item, with their slide numbers.
+    func sections(of g: Group) -> [(label: String, index: Int)] {
+        g.range.compactMap { i in slides[i].label.map { ($0, i) } }
+    }
+
     /// Ask the presenter where it is (again when the app comes back to the front).
     func hello() { send("status", ["type": .string("HELLO"), "role": .string("remote")]) }
 
@@ -132,10 +144,12 @@ final class RemoteModel {
         case "STATUS":
             if let i = p["current"]?.intValue { index = clamp(i) }
             if case .bool(let b)? = p["blank"] { blank = b }
+            if case .bool(let l)? = p["looping"] { looping = l }
             linked = true
         case "NEXT": index = clamp(index + 1)
         case "PREV": index = clamp(index - 1)
         case "BLANK": blank.toggle()
+        case "LOOP": if case .bool(let l)? = p["on"] { looping = l }
         case "EXIT": linked = false
         default: break
         }
@@ -158,6 +172,31 @@ struct RemoteView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @State private var model = RemoteModel()
+    /// Each person picks the layout that suits them; Program first is the default.
+    @AppStorage("remoteLayout") private var layout = Style.program.rawValue
+    @State private var showingProgram = false
+
+    enum Style: String, CaseIterable, Identifiable {
+        case program, preview, big, lyrics
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .program: return "Program First"
+            case .preview: return "Slide Previews"
+            case .big: return "Big Buttons"
+            case .lyrics: return "Lyrics Prompter"
+            }
+        }
+        var icon: String {
+            switch self {
+            case .program: return "list.bullet.rectangle"
+            case .preview: return "rectangle.on.rectangle"
+            case .big: return "hand.tap"
+            case .lyrics: return "text.alignleft"
+            }
+        }
+    }
+    private var current: Style { Style(rawValue: layout) ?? .program }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -167,8 +206,14 @@ struct RemoteView: View {
             } else if model.loading {
                 ProgressView("Opening the program…").frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                content
-                controls
+                if !model.linked { waiting }
+                switch current {
+                case .program: programLayout
+                case .preview: previewLayout
+                case .big: bigLayout
+                case .lyrics: lyricsLayout
+                }
+                if current != .big { controls }
             }
         }
         .background(Theme.background.ignoresSafeArea())
@@ -177,106 +222,240 @@ struct RemoteView: View {
         .onDisappear { Task { await model.stop() } }
         .onChange(of: scenePhase) { _, phase in if phase == .active { model.hello() } }
         .sensoryFeedback(.selection, trigger: model.index)
+        .sheet(isPresented: $showingProgram) {
+            NavigationStack {
+                ScrollView { programList(compact: false).padding(16) }
+                    .background(Theme.background)
+                    .navigationTitle("Program")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showingProgram = false } } }
+            }
+            .presentationDetents([.medium, .large])
+            .preferredColorScheme(.dark)
+        }
     }
+
+    // MARK: Header
 
     private var header: some View {
         HStack(spacing: 8) {
             Circle().fill(model.linked ? Theme.green : Color(white: 0.4)).frame(width: 8, height: 8)
+                .accessibilityLabel(model.linked ? "Connected" : "Waiting for the presenter")
             Text("REMOTE").font(.caption.weight(.bold)).foregroundStyle(Theme.muted).tracking(0.5)
             Text(model.title).font(.subheadline.weight(.medium)).lineLimit(1)
             Spacer(minLength: 8)
             if !model.slides.isEmpty {
-                Text("\(model.index + 1) / \(model.slides.count)").font(.caption).foregroundStyle(Theme.muted).monospacedDigit()
+                Text("\(model.index + 1)/\(model.slides.count)").font(.caption).foregroundStyle(Theme.muted).monospacedDigit()
             }
+            Menu {
+                Picker("Layout", selection: $layout) {
+                    ForEach(Style.allCases) { l in Label(l.title, systemImage: l.icon).tag(l.rawValue) }
+                }
+            } label: {
+                Image(systemName: current.icon).font(.body).frame(width: 36, height: 36)
+            }
+            .foregroundStyle(Theme.accentLight)
+            .accessibilityLabel("Remote layout")
             Button { dismiss() } label: {
                 Image(systemName: "xmark").font(.body.weight(.semibold)).frame(width: 36, height: 36)
             }
             .buttonStyle(.plain).foregroundStyle(Theme.muted)
             .accessibilityLabel("Close remote")
         }
-        .padding(.horizontal, 16).frame(height: 50)
+        .padding(.leading, 16).padding(.trailing, 8).frame(height: 50)
         .overlay(alignment: .bottom) { Theme.border.frame(height: 1) }
     }
 
-    private var content: some View {
+    private var waiting: some View {
+        Label("Waiting for the presenting iPad, Mac or computer. Start presenting this set there; the remote connects by itself.",
+              systemImage: "antenna.radiowaves.left.and.right")
+            .font(.footnote).foregroundStyle(.orange)
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.orange.opacity(0.1))
+    }
+
+    // MARK: 1. Program first — every item with its song structure
+
+    private var programLayout: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    if !model.linked {
-                        Label("Waiting for the presenting iPad, Mac or computer. Start presenting this set there; the remote connects by itself.",
-                              systemImage: "antenna.radiowaves.left.and.right")
-                            .font(.footnote).foregroundStyle(.orange)
-                            .padding(10)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Color.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
-                    }
-
-                    HStack(alignment: .top, spacing: 10) {
-                        preview(model.blank ? "● Screen Blanked" : "● Now Showing", color: Theme.red,
-                                slide: model.current, live: true)
-                        preview(upNext, color: Theme.muted, slide: model.next, live: false)
-                            .onTapGesture { model.go(to: model.index + 1) }
-                    }
-
-                    if !model.sections.isEmpty {
-                        Text("Song structure").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 6) {
-                                let active = model.sections.last { $0.index <= model.index }?.index
-                                ForEach(Array(model.sections.enumerated()), id: \.offset) { _, sec in
-                                    Button { model.go(to: sec.index) } label: {
-                                        Text(PresenterView.abbreviate(sec.label))
-                                            .font(.subheadline.weight(.semibold))
-                                            .padding(.horizontal, 12).frame(minWidth: 46, minHeight: 40)
-                                            .foregroundStyle(active == sec.index ? Theme.accentLight : Theme.muted)
-                                            .background(active == sec.index ? Theme.accent.opacity(0.25) : .clear, in: RoundedRectangle(cornerRadius: 8))
-                                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(active == sec.index ? Theme.accent : Theme.border))
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-                            }
-                        }
-                    }
-
-                    Text("Program").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
-                    VStack(spacing: 0) {
-                        ForEach(Array(model.groups.enumerated()), id: \.offset) { n, g in
-                            let active = model.currentGroup?.id == g.id
-                            Button { model.go(to: g.range.lowerBound) } label: {
-                                HStack(spacing: 12) {
-                                    Text("\(n + 1)").font(.caption).foregroundStyle(Theme.muted).frame(width: 18)
-                                    Image(systemName: icon(g.type)).foregroundStyle(active ? Theme.red : Theme.accentLight).frame(width: 20)
-                                    Text(g.title).font(.body.weight(active ? .semibold : .regular)).lineLimit(1)
-                                        .foregroundStyle(active ? .white : Color(white: 0.8))
-                                    Spacer(minLength: 4)
-                                    if active {
-                                        Text("\(model.index - g.range.lowerBound + 1)/\(g.range.count)")
-                                            .font(.caption).foregroundStyle(Theme.red).monospacedDigit()
-                                    }
-                                }
-                                .padding(.horizontal, 12).padding(.vertical, 13)
-                                .background(active ? Color(white: 0.17) : .clear)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .id(g.id)
-                            Theme.border.frame(height: 1)
-                        }
-                    }
-                    .background(Theme.panel, in: RoundedRectangle(cornerRadius: 12))
-                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border))
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                }
-                .padding(16)
+                programList(compact: false).padding(16)
             }
+            .onAppear { if let id = model.currentGroup?.id { proxy.scrollTo(id, anchor: .center) } }
             .onChange(of: model.currentGroup?.id) { _, id in
                 if let id { withAnimation { proxy.scrollTo(id, anchor: .center) } }
             }
         }
     }
 
+    private func programList(compact: Bool) -> some View {
+        VStack(spacing: 0) {
+            ForEach(Array(model.groups.enumerated()), id: \.offset) { n, g in
+                let active = model.currentGroup?.id == g.id
+                let sections = model.sections(of: g)
+                VStack(alignment: .leading, spacing: 10) {
+                    Button { model.go(to: g.range.lowerBound); showingProgram = false } label: {
+                        HStack(spacing: 12) {
+                            Text("\(n + 1)").font(.caption).foregroundStyle(Theme.muted).frame(width: 18)
+                            Image(systemName: icon(g.type)).foregroundStyle(active ? Theme.red : Theme.accentLight).frame(width: 20)
+                            Text(g.title).font(.body.weight(active ? .semibold : .regular)).lineLimit(1)
+                                .foregroundStyle(active ? .white : Color(white: 0.82))
+                            Spacer(minLength: 4)
+                            if active {
+                                Text("\(model.index - g.range.lowerBound + 1)/\(g.range.count)")
+                                    .font(.caption).foregroundStyle(Theme.red).monospacedDigit()
+                            }
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    if !sections.isEmpty {
+                        let live: Int? = active ? sections.last(where: { $0.index <= model.index })?.index : nil
+                        FlowChips(items: sections.map { ($0.index, PresenterView.abbreviate($0.label)) }, active: live) {
+                            model.go(to: $0); showingProgram = false
+                        }
+                        .padding(.leading, 50)
+                    }
+                }
+                .padding(.horizontal, 12).padding(.vertical, 12)
+                .background(active ? Color(white: 0.16) : .clear)
+                .id(g.id)
+                Theme.border.frame(height: 1)
+            }
+        }
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+    }
+
+    // MARK: 2. Slide previews
+
+    private var previewLayout: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .top, spacing: 10) {
+                    preview(model.blank ? "● Screen Blanked" : "● Now Showing", color: Theme.red, slide: model.current, live: true)
+                    preview(upNext, color: Theme.muted, slide: model.next, live: false)
+                        .onTapGesture { model.go(to: model.index + 1) }
+                }
+                currentChips
+                Text("Program").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+                programList(compact: true)
+            }
+            .padding(16)
+        }
+    }
+
+    // MARK: 3. Big buttons — eyes-free
+
+    private var bigLayout: some View {
+        VStack(spacing: 10) {
+            VStack(spacing: 4) {
+                Text(model.currentGroup?.title ?? model.title).font(.title3.weight(.semibold)).lineLimit(1)
+                Text(model.current?.label ?? " ").font(.headline).foregroundStyle(Theme.accentLight)
+            }
+            .padding(.top, 8)
+            Button { model.go(to: model.index + 1) } label: {
+                VStack(spacing: 8) {
+                    Image(systemName: "chevron.right").font(.system(size: 64, weight: .semibold))
+                    Text("NEXT").font(.title2.weight(.bold))
+                    Text(upNext).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .foregroundStyle(Theme.accentLight)
+                .background(Theme.accent.opacity(0.25), in: RoundedRectangle(cornerRadius: 22))
+                .overlay(RoundedRectangle(cornerRadius: 22).stroke(Theme.accent, lineWidth: 2))
+            }
+            .disabled(model.index >= model.slides.count - 1)
+            HStack(spacing: 10) {
+                bigButton("Back", "chevron.left", on: false) { model.go(to: model.index - 1) }
+                    .disabled(model.index == 0)
+                bigButton(model.blank ? "Show" : "Blank", model.blank ? "eye" : "eye.slash", on: model.blank) { model.toggleBlank() }
+                bigButton("Loop", "repeat", on: model.looping) { model.setLoop(!model.looping) }
+            }
+            .frame(height: 96)
+            Button { showingProgram = true } label: {
+                Label("Program", systemImage: "chevron.up").font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .foregroundStyle(Theme.muted)
+            }
+        }
+        .buttonStyle(.plain)
+        .padding(12)
+    }
+
+    private func bigButton(_ title: String, _ icon: String, on: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                Image(systemName: icon).font(.title)
+                Text(title).font(.subheadline.weight(.semibold))
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .foregroundStyle(on ? .white : Theme.muted)
+            .background(on ? Color.white.opacity(0.1) : Theme.panel, in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(on ? .white : Theme.border))
+        }
+    }
+
+    // MARK: 4. Lyrics prompter
+
+    private var lyricsLayout: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack {
+                    Text(model.currentGroup?.title ?? "").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted).lineLimit(1)
+                    Spacer()
+                    if model.blank { Label("Blanked", systemImage: "eye.slash").font(.caption.weight(.semibold)).foregroundStyle(Theme.red) }
+                }
+                if let label = model.current?.label {
+                    Text(label.uppercased()).font(.caption.weight(.bold)).tracking(0.6).foregroundStyle(Theme.accentLight)
+                }
+                lines(model.current, size: 30, color: .white)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(upNext.uppercased()).font(.caption.weight(.bold)).tracking(0.6).foregroundStyle(Theme.muted)
+                    lines(model.next, size: 21, color: Color(white: 0.55))
+                }
+                .onTapGesture { model.go(to: model.index + 1) }
+                currentChips
+            }
+            .padding(18)
+        }
+    }
+
+    @ViewBuilder private func lines(_ slide: PresentSlide?, size: CGFloat, color: Color) -> some View {
+        if let slide, !slide.lines.isEmpty {
+            VStack(alignment: .leading, spacing: size * 0.3) {
+                ForEach(Array(slide.lines.enumerated()), id: \.offset) { i, line in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(line).font(.system(size: size, weight: .bold)).foregroundStyle(color)
+                        if let sub = slide.subs?[safe: i] ?? nil, !sub.isEmpty {
+                            Text(sub).font(.system(size: size * 0.6, weight: .semibold)).foregroundStyle(color.opacity(0.7))
+                        }
+                    }
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        } else {
+            Text(slide?.title ?? (slide == nil ? "End of the set" : "—"))
+                .font(.system(size: size * 0.8, weight: .bold)).foregroundStyle(color)
+        }
+    }
+
+    // MARK: Shared pieces
+
+    @ViewBuilder private var currentChips: some View {
+        if !model.sections.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Song structure").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+                FlowChips(items: model.sections.map { ($0.index, PresenterView.abbreviate($0.label)) },
+                          active: model.sections.last(where: { $0.index <= model.index })?.index) { model.go(to: $0) }
+            }
+        }
+    }
+
     private var upNext: String {
-        guard let next = model.next else { return "Up Next" }
+        guard let next = model.next else { return "End of the set" }
         if let label = next.label { return "Up Next · \(label)" }
         if next.itemId != model.current?.itemId, let t = next.itemTitle { return "Up Next · \(t)" }
         return "Up Next"
@@ -292,8 +471,9 @@ struct RemoteView: View {
         .frame(maxWidth: .infinity)
     }
 
+    /// Back · Blank · Loop · Next
     private var controls: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             Button { model.go(to: model.index - 1) } label: {
                 Image(systemName: "chevron.left").font(.title.weight(.semibold))
                     .frame(maxWidth: .infinity, minHeight: 64)
@@ -302,16 +482,8 @@ struct RemoteView: View {
             }
             .disabled(model.index == 0).opacity(model.index == 0 ? 0.35 : 1)
             .accessibilityLabel("Back")
-            Button { model.toggleBlank() } label: {
-                VStack(spacing: 2) {
-                    Image(systemName: model.blank ? "eye" : "eye.slash").font(.title3)
-                    Text(model.blank ? "Show" : "Blank").font(.caption2.weight(.semibold))
-                }
-                .frame(width: 72, height: 64)
-                .foregroundStyle(model.blank ? .white : Theme.muted)
-                .background(model.blank ? Color.white.opacity(0.1) : .clear, in: RoundedRectangle(cornerRadius: 14))
-                .overlay(RoundedRectangle(cornerRadius: 14).stroke(model.blank ? .white : Theme.border))
-            }
+            smallToggle(model.blank ? "Show" : "Blank", model.blank ? "eye" : "eye.slash", on: model.blank) { model.toggleBlank() }
+            smallToggle("Loop", "repeat", on: model.looping) { model.setLoop(!model.looping) }
             Button { model.go(to: model.index + 1) } label: {
                 Image(systemName: "chevron.right").font(.largeTitle.weight(.semibold))
                     .frame(maxWidth: .infinity, minHeight: 64)
@@ -329,6 +501,20 @@ struct RemoteView: View {
         .overlay(alignment: .top) { Theme.border.frame(height: 1) }
     }
 
+    private func smallToggle(_ title: String, _ icon: String, on: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 2) {
+                Image(systemName: icon).font(.title3)
+                Text(title).font(.caption2.weight(.semibold))
+            }
+            .frame(width: 60, height: 64)
+            .foregroundStyle(on ? .white : Theme.muted)
+            .background(on ? Color.white.opacity(0.1) : .clear, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(on ? .white : Theme.border))
+        }
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
     private func icon(_ type: String) -> String {
         switch type {
         case "song": return "music.note"
@@ -337,6 +523,58 @@ struct RemoteView: View {
         case "media", "image", "pdf": return "photo"
         case "blank": return "square"
         default: return "rectangle"
+        }
+    }
+}
+
+/// Section chips that wrap onto more lines (V1 C V2 C B C).
+private struct FlowChips: View {
+    let items: [(Int, String)]
+    let active: Int?
+    var onTap: (Int) -> Void
+
+    var body: some View {
+        WrapLayout(spacing: 6) {
+            ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                let on = item.0 == active
+                Button { onTap(item.0) } label: {
+                    Text(item.1).font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 12).frame(minWidth: 44, minHeight: 38)
+                        .foregroundStyle(on ? Theme.accentLight : Theme.muted)
+                        .background(on ? Theme.accent.opacity(0.25) : .clear, in: RoundedRectangle(cornerRadius: 8))
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(on ? Theme.accent : Theme.border))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+}
+
+/// A simple left-to-right layout that wraps to the next line.
+private struct WrapLayout: Layout {
+    var spacing: CGFloat = 6
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? .infinity
+        var x: CGFloat = 0, y: CGFloat = 0, row: CGFloat = 0, widest: CGFloat = 0
+        for v in subviews {
+            let s = v.sizeThatFits(.unspecified)
+            if x > 0 && x + s.width > width { y += row + spacing; x = 0; row = 0 }
+            x += s.width + spacing
+            row = max(row, s.height)
+            widest = max(widest, x - spacing)
+        }
+        return CGSize(width: proposal.width ?? widest, height: y + row)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX, y = bounds.minY, row: CGFloat = 0
+        for v in subviews {
+            let s = v.sizeThatFits(.unspecified)
+            if x > bounds.minX && x + s.width > bounds.maxX { y += row + spacing; x = bounds.minX; row = 0 }
+            v.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(s))
+            x += s.width + spacing
+            row = max(row, s.height)
         }
     }
 }
