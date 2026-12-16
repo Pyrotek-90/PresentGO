@@ -573,7 +573,7 @@ private struct ConnectStep: View {
     @AppStorage("macDisplayRoles") private var rolesJSON = "{}"
     /// How the screen is connected: nil (asking), "mirror" or "wired".
     @State private var mode: String?
-    private var model = PresentationModel.shared
+    var model = PresentationModel.shared
 
     var body: some View {
         VStack(spacing: 0) {
