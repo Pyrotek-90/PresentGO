@@ -30,7 +30,7 @@ export function PendingRequests(props) { return <RequestsMessages {...props} sho
 // and invitations).
 export function TeamMessages(props) { return <RequestsMessages {...props} show="history" /> }
 
-function RequestsMessages({ refreshKey = 0, show }) {
+function RequestsMessages({ refreshKey = 0, show, action = null }) {
   const { scope } = useChurch()
   const churchId = scope.churchId
   const OPEN_KEY = show === 'pending' ? 'stafflist.requestsOpen' : 'stafflist.messagesOpen'
@@ -94,6 +94,7 @@ function RequestsMessages({ refreshKey = 0, show }) {
           <h2 className="font-semibold whitespace-nowrap">{show === 'pending' ? 'Requests' : 'Messages'}</h2>
           <span className={`text-xs ${show === 'pending' && pending.length ? 'text-amber-300' : 'text-muted'}`}>{show === 'pending' ? pending.length : history.length}</span>
         </button>
+        {action}
       </div>
       {open && (
         <div className="border-t border-border p-3 space-y-3">

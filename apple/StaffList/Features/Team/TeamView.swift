@@ -11,7 +11,6 @@ struct TeamView: View {
     @State private var editing: TeamMember?
     @State private var adding = false
     @State private var messaging = false
-    @State private var inviting = false
     @State private var confirmRequests = false
     @State private var confirmRequestsFull = false
     @State private var sendingRequests = false
@@ -89,14 +88,6 @@ struct TeamView: View {
                     .buttonStyle(.plain)
                     .overlay(alignment: .trailing) {
                         HStack(spacing: 14) {
-                            Button { messaging = true } label: {
-                                Label("Message", systemImage: "envelope")
-                            }
-                            .disabled(members.isEmpty)
-                            Button { inviting = true } label: {
-                                Label("Invite", systemImage: "paperplane")
-                            }
-                            .disabled(members.isEmpty)
                             Button { adding = true } label: {
                                 Label("Add", systemImage: "person.badge.plus")
                             }
@@ -107,7 +98,8 @@ struct TeamView: View {
                     .accessibilityHint(membersCollapsed ? "Shows the team members" : "Hides the team members")
                 }
                 if canEdit && !members.isEmpty {
-                    TeamRequestsSection(show: .history, reloadToken: reloadToken, historyToken: historyToken) { reloadToken += 1 }
+                    TeamRequestsSection(show: .history, reloadToken: reloadToken, historyToken: historyToken,
+                                        onChanged: { reloadToken += 1 }, onMessage: { messaging = true })
                 }
                 if !members.isEmpty {
                     Section {
@@ -189,9 +181,6 @@ struct TeamView: View {
             }
             .sheet(isPresented: $messaging) {
                 MessageTeamView(members: members) { historyToken += 1 }
-            }
-            .sheet(isPresented: $inviting) {
-                MessageTeamView(members: members, mode: .invite) { await load(); historyToken += 1 }
             }
             .sheet(isPresented: $assigning, onDismiss: { reloadToken += 1 }) {
                 TeamAssignSheet(members: membersByID, positions: positions, initialSetID: matrixSelected)

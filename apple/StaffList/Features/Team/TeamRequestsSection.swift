@@ -59,6 +59,9 @@ struct TeamRequestsSection: View {
     var reloadToken: Int = 0
     var historyToken: Int = 0
     var onChanged: () -> Void = {}
+    /// Team page: a Message button in the Messages header (sends a message to the team).
+    var onMessage: (() -> Void)? = nil
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     @AppStorage("teamRequestsCollapsed") private var requestsCollapsed = false
     @AppStorage("teamMessagesCollapsed") private var messagesCollapsed = false
@@ -107,6 +110,13 @@ struct TeamRequestsSection: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .overlay(alignment: .trailing) {
+                if let onMessage {
+                    Button(action: onMessage) { Label("Message", systemImage: "envelope") }
+                        .buttonStyle(.chipSmall)
+                        .environment(\.chipIconOnly, sizeClass != .regular)
+                }
+            }
         }
         .sheet(item: $opened) { OutboxDetailSheet(item: $0) }
         .task(id: "\(reloadToken)-\(historyToken)-\(session.currentTeam?.id.uuidString ?? "")") { await load() }
