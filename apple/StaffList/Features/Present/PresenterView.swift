@@ -209,28 +209,34 @@ struct PresenterView: View {
         .accessibilityLabel(title)
     }
 
+    /// Now Showing | Up Next | Run Order: the same gap between all three, centered, and the Run
+    /// Order box exactly as tall as the slides beside it.
     private var topRow: some View {
         GeometryReader { geo in
-            let runOrderWidth: CGFloat = sizeClass == .regular ? (geo.size.width > 1100 ? 250 : 210) : 0
-            let gaps: CGFloat = sizeClass == .regular ? 24 : 12
-            let slideWidth = min((geo.size.width - 32 - runOrderWidth - gaps) / 2, geo.size.height / 9 * 16)
-            HStack(alignment: .top, spacing: 12) {
-                Spacer(minLength: 0)
+            let regular = sizeClass == .regular
+            let gap: CGFloat = 16
+            let runWidth: CGFloat = regular ? (geo.size.width > 1100 ? 250 : 210) : 0
+            let byWidth = (geo.size.width - 32 - runWidth - gap * (regular ? 2 : 1)) / 2
+            let byHeight = (geo.size.height - 12 - Self.titleHeight - 6) / 9 * 16
+            let slideWidth = max(80, min(byWidth, byHeight))
+            HStack(alignment: .top, spacing: gap) {
                 slideSection(title: model.blank ? "● Screen Blanked" : "● Now Showing", titleColor: Theme.red,
                              slide: model.blank ? nil : model.current, live: !model.blank, width: slideWidth) {}
                 slideSection(title: upNextTitle, titleColor: Theme.muted, slide: model.next, live: false, width: slideWidth) {
                     model.nextSlide()
                 }
-                if sizeClass == .regular {
-                    runOrder.frame(width: runOrderWidth, height: slideWidth / 16 * 9 + 20)
+                if regular {
+                    runOrder(boxHeight: slideWidth * 9 / 16).frame(width: runWidth)
                 }
-                Spacer(minLength: 0)
             }
-            .padding(.horizontal, 16)
+            .frame(maxWidth: .infinity)
             .padding(.top, 12)
         }
         .frame(height: sizeClass == .regular ? topHeight : 120)
     }
+
+    /// The caption above each box (Now Showing, Up Next, Run Order), one fixed height so the boxes line up.
+    static let titleHeight: CGFloat = 16
 
     /// The Now Showing / Up Next row grows with the window (a large Mac display or iPad landscape),
     /// leaving most of the room for the slide grid.
@@ -249,6 +255,7 @@ struct PresenterView: View {
     private func slideSection(title: String, titleColor: Color, slide: PresentSlide?, live: Bool, width: CGFloat, action: @escaping () -> Void) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title).font(.caption.weight(.semibold)).foregroundStyle(titleColor).lineLimit(1)
+                .frame(height: Self.titleHeight)
             Button(action: action) {
                 SlideView(slide: slide, fit: model.fit(for: slide))
                     .clipShape(RoundedRectangle(cornerRadius: 12))
@@ -260,9 +267,10 @@ struct PresenterView: View {
         .frame(width: max(width, 80))
     }
 
-    private var runOrder: some View {
+    private func runOrder(boxHeight: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Run Order").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+                .frame(height: Self.titleHeight)
             ScrollView {
                 VStack(spacing: 0) {
                     ForEach(model.groups) { g in
@@ -298,11 +306,13 @@ struct PresenterView: View {
             .background(Color(white: 0.14), in: RoundedRectangle(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 2))
             .clipShape(RoundedRectangle(cornerRadius: 12))
+            .frame(height: boxHeight)
         }
     }
 
     private var controlRow: some View {
         HStack(spacing: 10) {
+          HStack(spacing: 8) {
             Button { withAnimation(.snappy) { previewsCollapsed.toggle() } } label: {
                 Image(systemName: "chevron.up")
                     .rotationEffect(.degrees(previewsCollapsed ? 180 : 0))
@@ -321,10 +331,10 @@ struct PresenterView: View {
                         ForEach(Array(sections.enumerated()), id: \.offset) { _, sec in
                             Button { model.go(to: sec.index) } label: {
                                 Text(Self.abbreviate(sec.label))
-                                    .font(.caption.weight(.semibold))
+                                    .font(.caption2.weight(.bold))
                                     .lineLimit(1)
-                                    .padding(.horizontal, 10)
-                                    .frame(minWidth: 40, minHeight: 32)
+                                    .padding(.horizontal, 8)
+                                    .frame(minWidth: 32, minHeight: 26)
                                     .foregroundStyle(active == sec.index ? Theme.accentLight : Theme.muted)
                                     .background(active == sec.index ? Theme.accent.opacity(0.25) : .clear, in: RoundedRectangle(cornerRadius: 8))
                                     .overlay(RoundedRectangle(cornerRadius: 8).stroke(active == sec.index ? Theme.accent : Theme.border))
@@ -334,10 +344,14 @@ struct PresenterView: View {
                     }
                 }
             }
-            .frame(maxWidth: .infinity)
+          }
+          .frame(maxWidth: .infinity, alignment: .leading)
 
-            if roomyControls, let title = groupForGrid?.title {
-                Text(title).font(.subheadline.weight(.semibold)).lineLimit(1).frame(maxWidth: 260)
+            // The song's name, centered between the sections and the buttons (like the web).
+            if sizeClass == .regular, let title = groupForGrid?.title {
+                Text(title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    .frame(maxWidth: 300)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             HStack(spacing: 6) {
@@ -371,6 +385,7 @@ struct PresenterView: View {
                 .opacity(model.index >= model.slides.count - 1 ? 0.3 : 1)
                 .accessibilityLabel("Next slide")
             }
+            .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
@@ -511,10 +526,11 @@ private struct SlideGrid: View {
             .overlay(RoundedRectangle(cornerRadius: 8).stroke(live ? Theme.red.opacity(0.7) : Theme.border, lineWidth: 2))
             .overlay(alignment: .topLeading) {
                 if let label = slide.label {
-                    Text(label.uppercased()).font(.system(size: 9, weight: .semibold)).tracking(0.5)
-                        .foregroundStyle(Color(white: 0.62))
-                        .padding(.horizontal, 4).background(.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 3))
-                        .padding(5)
+                    Text(label.uppercased()).font(.system(size: labelSize + 1, weight: .bold)).tracking(0.4)
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(Theme.accent.opacity(0.9), in: RoundedRectangle(cornerRadius: 4))
+                        .padding(6)
                 }
             }
             .overlay(alignment: .topTrailing) {
@@ -544,23 +560,33 @@ private struct SlideGrid: View {
             } else if slide.lines.isEmpty {
                 Text("Blank").font(.subheadline.italic()).foregroundStyle(Color(white: 0.4))
             } else {
-                VStack(spacing: 4) {
-                    ForEach(Array(slide.lines.enumerated()), id: \.offset) { n, line in
-                        VStack(spacing: 1) {
-                            Text(line).font(.system(size: lyricSize, weight: .bold))
-                            if let sub = slide.subs?[safe: n] ?? nil, !sub.isEmpty {
-                                Text("[\(sub)]").font(.system(size: subSize, weight: .semibold)).foregroundStyle(Color(white: 0.62))
+                // The lyrics as large as the card allows (one line each, shrinking only if needed).
+                GeometryReader { g in
+                    let n = CGFloat(max(slide.lines.count, 1))
+                    let hasSubs = slide.subs?.contains { ($0 ?? "").isEmpty == false } ?? false
+                    let byHeight = g.size.height / (n * (hasSubs ? 2.1 : 1.35))
+                    let size = min(max(lyricSize, g.size.width * 0.075), byHeight, 34)
+                    VStack(spacing: size * 0.25) {
+                        ForEach(Array(slide.lines.enumerated()), id: \.offset) { n, line in
+                            VStack(spacing: 1) {
+                                Text(line).font(.system(size: size, weight: .bold))
+                                if let sub = slide.subs?[safe: n] ?? nil, !sub.isEmpty {
+                                    Text("[\(sub)]").font(.system(size: size * 0.7, weight: .semibold)).foregroundStyle(Color(white: 0.62))
+                                }
                             }
                         }
                     }
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                    .frame(width: g.size.width, height: g.size.height)
                 }
             }
-            Spacer(minLength: 0)
         }
         .multilineTextAlignment(.center)
         .foregroundStyle(.white)
-        .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 12)
-        .frame(maxWidth: .infinity, minHeight: 90, alignment: .top)
+        .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 10)
+        .frame(maxWidth: .infinity)
+        .aspectRatio(16 / 9, contentMode: .fit)
         .background(live ? Theme.red.opacity(0.1) : Theme.panel, in: RoundedRectangle(cornerRadius: 8))
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(live ? Theme.red.opacity(0.7) : Theme.border, lineWidth: 2))
     }
