@@ -500,14 +500,22 @@ private struct SlideGrid: View {
             .onChange(of: model.index) { _, i in
                 withAnimation { proxy.scrollTo(i, anchor: .top) }
             }
+            .background(GeometryReader { g in
+                Color.clear
+                    .onAppear { gridWidth = g.size.width }
+                    .onChange(of: g.size.width) { _, w in gridWidth = w }
+            })
             .onChange(of: group?.id) { _, _ in
                 proxy.scrollTo(model.index, anchor: .top)
             }
         }
     }
 
+    /// Columns by width, like the web (Tailwind md 768 / xl 1280): text 2 · 3 · 4, tiles 3 · 4 · 5.
+    @State private var gridWidth: CGFloat = 0
     private var columns: [GridItem] {
-        let count = mode == "text" ? (sizeClass == .regular ? 3 : 2) : (sizeClass == .regular ? 4 : 3)
+        let w = gridWidth
+        let count = mode == "text" ? (w >= 1280 ? 4 : w >= 768 ? 3 : 2) : (w >= 1280 ? 5 : w >= 768 ? 4 : 3)
         return Array(repeating: GridItem(.flexible(), spacing: 10), count: count)
     }
 
@@ -541,10 +549,12 @@ private struct SlideGrid: View {
             }
     }
 
+    /// Text view, the same as the web Controller's: label and number on top, then the lyrics in
+    /// bold white (translation lines in grey brackets), wrapping as needed, cards top-aligned.
     private func textCard(_ slide: PresentSlide, _ i: Int, _ live: Bool) -> some View {
         VStack(spacing: 6) {
             HStack {
-                Text((slide.label ?? " ").uppercased()).font(.system(size: labelSize, weight: .semibold)).tracking(0.5)
+                Text((slide.label ?? " ").uppercased()).font(.system(size: labelSize, weight: .semibold)).tracking(0.8)
                     .foregroundStyle(live ? Theme.red : Color(white: 0.45))
                 Spacer()
                 Text("\(i + 1)").font(.system(size: labelSize)).foregroundStyle(Color(white: 0.35))
@@ -552,41 +562,32 @@ private struct SlideGrid: View {
             if let image = slide.image, let url = URL(string: image) {
                 AsyncImage(url: url) { $0.resizable().scaledToFit() } placeholder: { Color.black }
                     .aspectRatio(16 / 9, contentMode: .fit)
+                    .background(Color.black, in: RoundedRectangle(cornerRadius: 4))
             } else if slide.type == "welcome" {
                 VStack(spacing: 2) {
                     Text(slide.title ?? "").font(.system(size: lyricSize, weight: .bold))
-                    if let s = slide.subtitle { Text(s).font(.system(size: subSize + 1, weight: .semibold)).foregroundStyle(Color(white: 0.62)) }
+                    if let s = slide.subtitle { Text(s).font(.system(size: subSize + 2, weight: .semibold)).foregroundStyle(Color(white: 0.62)) }
                 }
             } else if slide.lines.isEmpty {
-                Text("Blank").font(.subheadline.italic()).foregroundStyle(Color(white: 0.4))
+                Text("Blank").font(.system(size: subSize + 2).italic()).foregroundStyle(Color(white: 0.4))
             } else {
-                // The lyrics as large as the card allows (one line each, shrinking only if needed).
-                GeometryReader { g in
-                    let n = CGFloat(max(slide.lines.count, 1))
-                    let hasSubs = slide.subs?.contains { ($0 ?? "").isEmpty == false } ?? false
-                    let byHeight = g.size.height / (n * (hasSubs ? 2.1 : 1.35))
-                    let size = min(max(lyricSize, g.size.width * 0.075), byHeight, 34)
-                    VStack(spacing: size * 0.25) {
-                        ForEach(Array(slide.lines.enumerated()), id: \.offset) { n, line in
-                            VStack(spacing: 1) {
-                                Text(line).font(.system(size: size, weight: .bold))
-                                if let sub = slide.subs?[safe: n] ?? nil, !sub.isEmpty {
-                                    Text("[\(sub)]").font(.system(size: size * 0.7, weight: .semibold)).foregroundStyle(Color(white: 0.62))
-                                }
+                VStack(spacing: 4) {
+                    ForEach(Array(slide.lines.enumerated()), id: \.offset) { n, line in
+                        VStack(spacing: 1) {
+                            Text(line).font(.system(size: lyricSize, weight: .bold))
+                            if let sub = slide.subs?[safe: n] ?? nil, !sub.isEmpty {
+                                Text("[\(sub)]").font(.system(size: subSize, weight: .semibold)).foregroundStyle(Color(white: 0.62))
                             }
                         }
                     }
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
-                    .frame(width: g.size.width, height: g.size.height)
                 }
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
         .multilineTextAlignment(.center)
         .foregroundStyle(.white)
-        .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 10)
-        .frame(maxWidth: .infinity)
-        .aspectRatio(16 / 9, contentMode: .fit)
+        .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(live ? Theme.red.opacity(0.1) : Theme.panel, in: RoundedRectangle(cornerRadius: 8))
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(live ? Theme.red.opacity(0.7) : Theme.border, lineWidth: 2))
     }
