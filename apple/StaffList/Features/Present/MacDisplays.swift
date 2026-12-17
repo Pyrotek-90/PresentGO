@@ -314,6 +314,7 @@ struct MacTextSize: ViewModifier {
         }
     }
 
+    struct Option: Identifiable { let id: String; let name: String }
     static let options: [Option] = [
         Option(id: "auto", name: "Automatic"), Option(id: "standard", name: "Standard"), Option(id: "large", name: "Large"),
         Option(id: "larger", name: "Larger"), Option(id: "largest", name: "Largest"),
