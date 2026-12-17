@@ -374,3 +374,62 @@ extension View {
         modifier(MacCentered(maxWidth: maxWidth, grouped: grouped))
     }
 }
+
+// MARK: - Search on the Mac
+
+/// On the iPad and iPhone, search sits in the drawer under the title (.searchable). On the Mac that
+/// drawer spans the whole window, so the Mac gets its own search bar the width of the page's
+/// content column, opened by the same Search button.
+struct MacSearchBar: ViewModifier {
+    @Binding var text: String
+    @Binding var isPresented: Bool
+    let prompt: String
+    let maxWidth: CGFloat
+    var accessory: AnyView?
+    @FocusState private var focused: Bool
+
+    func body(content: Content) -> some View {
+        content.safeAreaInset(edge: .top, spacing: 0) {
+            if isPresented || !text.isEmpty {
+                VStack(spacing: 8) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                        TextField(prompt, text: $text)
+                            .textFieldStyle(.plain)
+                            .focused($focused)
+                            .submitLabel(.search)
+                        if !text.isEmpty {
+                            Button { text = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Clear search")
+                        }
+                        Button("Cancel") { text = ""; isPresented = false }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(Theme.accentLight)
+                    }
+                    .padding(.horizontal, 10)
+                    .frame(minHeight: 36)
+                    .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10))
+                    if let accessory { accessory }
+                }
+                .padding(.horizontal, 16).padding(.vertical, 8)
+                .macCentered(maxWidth, grouped: false)
+                .onAppear { focused = true }
+                .onKeyPress(.escape) { text = ""; isPresented = false; return .handled }
+            }
+        }
+    }
+}
+
+extension View {
+    /// Search: the title drawer on iPad and iPhone; a search bar the width of the content on the Mac.
+    @ViewBuilder
+    func appSearchable(text: Binding<String>, isPresented: Binding<Bool>, prompt: String,
+                       contentWidth: CGFloat = 896, macAccessory: AnyView? = nil) -> some View {
+        if MacDisplays.isMac {
+            modifier(MacSearchBar(text: text, isPresented: isPresented, prompt: prompt, maxWidth: contentWidth, accessory: macAccessory))
+        } else {
+            searchable(text: text, isPresented: isPresented, placement: .navigationBarDrawer(displayMode: .automatic), prompt: prompt)
+        }
+    }
+}

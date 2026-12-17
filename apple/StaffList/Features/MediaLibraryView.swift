@@ -154,7 +154,7 @@ struct MediaLibraryView: View {
             }
             .navigationTitle(onPick == nil ? "Media" : "Add Media")
             .navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $search, isPresented: $searchShown, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Search files and folders")
+            .appSearchable(text: $search, isPresented: $searchShown, prompt: "Search files and folders")
             .toolbar { toolbar }
             .photosPicker(isPresented: $showPhotos, selection: $photoSelection, maxSelectionCount: 20, matching: .images)
             .onChange(of: photoSelection) { _, picked in

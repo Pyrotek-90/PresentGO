@@ -188,7 +188,12 @@ struct LibraryView: View {
             .navigationDestination(for: Song.self) { SongView(song: $0) }
             // In a drawer under the title on the iPad too (like the iPhone), opened by the Search
             // button, so there's one search control and its scopes don't cover the first song.
-            .searchable(text: $search, isPresented: $searchShown, placement: .navigationBarDrawer(displayMode: .automatic), prompt: searchScope == .lyrics ? "Words in the lyrics" : "Title, artist or CCLI #")
+            .appSearchable(text: $search, isPresented: $searchShown,
+                           prompt: searchScope == .lyrics ? "Words in the lyrics" : "Title, artist or CCLI #",
+                           macAccessory: AnyView(Picker("Search in", selection: $searchScope) {
+                               Text("Title, Artist, CCLI").tag(SearchScope.details)
+                               Text("Lyrics").tag(SearchScope.lyrics)
+                           }.pickerStyle(.segmented).labelsHidden()))
             .searchScopes($searchScope, activation: .onSearchPresentation) {
                 Text("Title, Artist, CCLI").tag(SearchScope.details)
                 Text("Lyrics").tag(SearchScope.lyrics)
