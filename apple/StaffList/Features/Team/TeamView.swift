@@ -200,7 +200,8 @@ struct TeamView: View {
                             .padding(.horizontal).padding(.top, 8)
                         }
                         ScheduleMatrix(members: membersByID, positions: positions, reloadToken: reloadToken,
-                                       selectedID: matrixSelected, onSelect: { matrixSelected = $0.id }) { coverSet = $0 }
+                                       selectedID: matrixSelected, onSelect: { matrixSelected = $0.id },
+                                       expanded: true) { coverSet = $0 }
                     }
                     .navigationTitle("Serving")
                     .navigationBarTitleDisplayMode(.inline)

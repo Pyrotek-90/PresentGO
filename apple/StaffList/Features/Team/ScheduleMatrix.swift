@@ -30,6 +30,8 @@ struct ScheduleMatrix: View {
     /// The status key and how-to line under the matrix. The Team tab shows them under the pane
     /// instead (so the pane's bottom row stays thin on the phone).
     var showsLegend = true
+    /// The full-screen Serving view (Expand): on the Mac its text matches the Song Library.
+    var expanded = false
     /// Tap a set's songs: open Edit Set.
     var onOpen: (ServiceSet) -> Void
 
@@ -42,9 +44,23 @@ struct ScheduleMatrix: View {
     @State private var dropTarget: String?
     @State private var note: String?
 
-    private var columnWidth: CGFloat { sizeClass == .regular ? 188 : 152 }
-    private var labelWidth: CGFloat { sizeClass == .regular ? 120 : 94 }
-    private let line: CGFloat = 21
+    // On the Mac everything is a size larger (and Song Library size when expanded); the iPad and
+    // iPhone sizes are unchanged.
+    private var macExpanded: Bool { MacDisplays.isMac && expanded }
+    private var k: CGFloat { MacDisplays.isMac ? (expanded ? 1.3 : 1.12) : 1 }
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// Mac (not expanded): one text size larger than the rest of the app.
+    private var matrixTypeSize: DynamicTypeSize {
+        guard MacDisplays.isMac && !expanded else { return typeSize }
+        let all = DynamicTypeSize.allCases
+        guard let i = all.firstIndex(of: typeSize), i + 1 < all.count, all[i + 1] <= .xxxLarge else { return typeSize }
+        return all[i + 1]
+    }
+    private var mainFont: Font { macExpanded ? .body : .footnote }
+    private var smallFont: Font { macExpanded ? .subheadline : .caption }
+    private var columnWidth: CGFloat { (sizeClass == .regular ? 188 : 152) * k }
+    private var labelWidth: CGFloat { (sizeClass == .regular ? 120 : 94) * k }
+    private var line: CGFloat { 21 * k }
     private let today = ServiceSet.dayFormatter.string(from: .now)
 
     // MARK: Rows
@@ -114,8 +130,8 @@ struct ScheduleMatrix: View {
 
     private func height(_ row: Row) -> CGFloat {
         switch row {
-        case .header: return 56
-        case .songsTitle, .section: return 26
+        case .header: return 56 * k
+        case .songsTitle, .section: return 26 * k
         case .songs:
             let most = sets.map { songs[$0.id]?.count ?? 0 }.max() ?? 0
             return CGFloat(max(most, 1)) * line + 10
@@ -139,6 +155,7 @@ struct ScheduleMatrix: View {
             } else {
                 VStack(alignment: .leading, spacing: 0) {
                     matrix
+                        .dynamicTypeSize(matrixTypeSize)
                     if showsLegend { ScheduleMatrix.Legend().padding(.horizontal, 10).padding(.vertical, 8) }
                     if let note {
                         Text(note).font(.caption2).foregroundStyle(.secondary)
@@ -274,7 +291,7 @@ struct ScheduleMatrix: View {
         switch row {
         case .header:
             Text("\(sets.count) set\(sets.count == 1 ? "" : "s")")
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(mainFont).foregroundStyle(.secondary)
                 .padding(8)
         case .songsTitle:
             bandTitle("Songs")
@@ -283,7 +300,7 @@ struct ScheduleMatrix: View {
         case .section(let s):
             bandTitle(s.label)
         case .position(let p):
-            Text(p.name).font(.footnote.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8)
+            Text(p.name).font(macExpanded ? mainFont : mainFont.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8)
                 .padding(.horizontal, 8).padding(.top, 6)
         }
     }
@@ -295,7 +312,7 @@ struct ScheduleMatrix: View {
 
     private func bandTitle(_ text: String) -> some View {
         Text(text.uppercased())
-            .font(.system(size: 11, weight: .semibold)).tracking(1)
+            .font(.system(size: 11 * k, weight: .semibold)).tracking(1)
             .foregroundStyle(.secondary)
             .padding(.horizontal, 8).padding(.top, 6)
     }
@@ -309,9 +326,9 @@ struct ScheduleMatrix: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
                     if isNext(s) { tag("NEXT", Theme.accentLight) } else if isPast(s) { tag("LAST", .secondary) }
-                    Text(s.name).font(.footnote.weight(.semibold)).lineLimit(1)
+                    Text(s.name).font(mainFont.weight(macExpanded ? .medium : .semibold)).lineLimit(1)
                 }
-                Text(when(s)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(when(s)).font(smallFont).foregroundStyle(.secondary).lineLimit(1)
             }
             .padding(8)
             .overlay(alignment: .top) {
@@ -333,7 +350,7 @@ struct ScheduleMatrix: View {
                     .frame(height: line)
                 }
             }
-            .font(.footnote)
+            .font(mainFont)
             .padding(.horizontal, 8).padding(.top, 5)
         case .position(let p):
             VStack(alignment: .leading, spacing: 0) {
@@ -343,7 +360,7 @@ struct ScheduleMatrix: View {
                 }
                 ForEach(list) { a in
                     HStack(spacing: 5) {
-                        Circle().fill(statusColor(a.status)).frame(width: 8, height: 8)
+                        Circle().fill(statusColor(a.status)).frame(width: 8 * k, height: 8 * k)
                         Text(members[a.memberId]?.name ?? "").lineLimit(1)
                     }
                     .frame(height: line)
@@ -352,13 +369,13 @@ struct ScheduleMatrix: View {
                     .accessibilityLabel("\(p.name): \(members[a.memberId]?.name ?? ""), \(a.statusLabel)")
                 }
             }
-            .font(.footnote)
+            .font(mainFont)
             .padding(.horizontal, 8).padding(.top, 5)
         }
     }
 
     private func tag(_ text: String, _ color: Color) -> some View {
-        Text(text).font(.system(size: 9, weight: .bold))
+        Text(text).font(.system(size: 9 * k, weight: .bold))
             .padding(.horizontal, 3).padding(.vertical, 1)
             .foregroundStyle(color)
             .overlay(RoundedRectangle(cornerRadius: 3).stroke(color.opacity(0.6), lineWidth: 0.5))
