@@ -117,7 +117,7 @@ struct PresenterView: View {
         VStack(spacing: 0) {
             header
             VStack(spacing: 0) {
-                topRow
+                if !previewsCollapsed { topRow.transition(.opacity.combined(with: .move(edge: .top))) }
                 controlRow
             }
             .background(Theme.panel)
@@ -229,13 +229,15 @@ struct PresenterView: View {
             .padding(.horizontal, 16)
             .padding(.top, 12)
         }
-        .frame(height: sizeClass == .regular ? topHeight : 150)
+        .frame(height: sizeClass == .regular ? topHeight : 120)
     }
 
     /// The Now Showing / Up Next row grows with the window (a large Mac display or iPad landscape),
     /// leaving most of the room for the slide grid.
     @State private var windowHeight: CGFloat = 0
-    private var topHeight: CGFloat { min(max(270, windowHeight * 0.4), 560) }
+    private var topHeight: CGFloat { min(max(190, windowHeight * 0.28), 380) }
+    /// The Now Showing / Up Next row can be folded away for more room for the slides.
+    @AppStorage("presenterPreviewsCollapsed") private var previewsCollapsed = false
 
     private var upNextTitle: String {
         guard let next = model.next else { return "Up Next" }
@@ -301,6 +303,16 @@ struct PresenterView: View {
 
     private var controlRow: some View {
         HStack(spacing: 10) {
+            Button { withAnimation(.snappy) { previewsCollapsed.toggle() } } label: {
+                Image(systemName: "chevron.up")
+                    .rotationEffect(.degrees(previewsCollapsed ? 180 : 0))
+                    .frame(width: 32, height: 32)
+                    .foregroundStyle(Theme.muted)
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.border))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(previewsCollapsed ? "Show Now Showing and Up Next" : "Hide Now Showing and Up Next")
+            .help(previewsCollapsed ? "Show Now Showing and Up Next" : "Hide Now Showing and Up Next for more room")
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     if groupForGrid?.id == model.currentGroup?.id {

@@ -149,6 +149,7 @@ struct TeamView: View {
                     }
                 }
             }
+            .macCentered(896, grouped: true)
             .navigationDestination(item: $openSet) { SetDetailView(set: $0) }
             .overlay {
                 if loading && members.isEmpty { ProgressView() }

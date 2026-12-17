@@ -9,7 +9,7 @@ import { useUpgrade } from '../contexts/UpgradeContext'
 import { RemoteQR, RemoteStatus, RemoteDialog, useDisplays, DisplayList, openScreens } from '../components/present/PresentSetup'
 import { hasNativeDisplay, displayStatus, onDisplayChange, showOnDisplay, hideDisplay } from '../lib/externalDisplay'
 import {
-  ChevronLeft, ChevronRight, XSquare, X, Tv, ArrowLeft,
+  ChevronLeft, ChevronRight, ChevronUp, XSquare, X, Tv, ArrowLeft,
   MonitorPlay, ArrowRight, Radio, Wifi, Airplay, Cable, QrCode, Maximize,
   Music, Star, Megaphone, FolderOpen, Layers, LayoutGrid, AlignLeft, Repeat,
 } from 'lucide-react'
@@ -373,6 +373,9 @@ function ControllerInner() {
   // Phone remote and Screen Mirroring
   const [remoteConnected, setRemoteConnected] = useState(false)
   const [mirroring, setMirroring] = useState(false)
+  // The Now Showing / Up Next row can be folded away for more room for the slides.
+  const [previewsCollapsed, setPreviewsCollapsed] = useState(() => { try { return localStorage.getItem('stafflist.previewsCollapsed') === '1' } catch { return false } })
+  const togglePreviews = () => setPreviewsCollapsed(c => { try { localStorage.setItem('stafflist.previewsCollapsed', c ? '0' : '1') } catch { /* ignore */ } return !c })
   const [showRemote, setShowRemote] = useState(false)
   const [screens, setScreens] = useState([])   // wired Audience / Stage windows, to reopen
   const displays = useDisplays()
@@ -608,14 +611,14 @@ function ControllerInner() {
 
       {/* Top row: Now Showing | Up Next | Run Order — equal slides; Run Order matches their height */}
       <div className="shrink-0 bg-[#1a1a1a] border-b border-border">
-      <div className="flex justify-center gap-3 px-4 pt-3 shrink-0">
-        <section className="min-w-0 flex flex-col gap-1.5" style={{ flex: '1 1 0', maxWidth: 'calc(36vh * 16 / 9)' }}>
+      {!previewsCollapsed && <div className="flex justify-center gap-3 px-4 pt-3 shrink-0">
+        <section className="min-w-0 flex flex-col gap-1.5" style={{ flex: '1 1 0', maxWidth: 'calc(26vh * 16 / 9)' }}>
           <p className="text-xs font-semibold text-red-400 shrink-0 truncate">● {blank ? 'Screen Blanked' : 'Now Showing'}</p>
           <div className="w-full aspect-video">
             <SlideThumb slide={blank ? null : curr} live={!blank} onClick={() => {}} large fit={curr ? fits[curr.itemId] : null} />
           </div>
         </section>
-        <section className="min-w-0 flex flex-col gap-1.5" style={{ flex: '1 1 0', maxWidth: 'calc(36vh * 16 / 9)' }}>
+        <section className="min-w-0 flex flex-col gap-1.5" style={{ flex: '1 1 0', maxWidth: 'calc(26vh * 16 / 9)' }}>
           <p className="text-xs font-semibold text-muted shrink-0 truncate">Up Next{next?.label ? ` · ${next.label}` : next && next.itemId !== curr?.itemId ? ` · ${next.itemTitle}` : ''}</p>
           <div className="w-full aspect-video">
             <SlideThumb slide={next} live={false} onClick={() => go(current + 1)} fit={next ? fits[next.itemId] : null} />
@@ -641,11 +644,17 @@ function ControllerInner() {
             </div>
           </div>
         </section>
-      </div>
+      </div>}
 
       {/* Sections (left, for the thumb) | song title (center) | Blank, Back, Next (right) */}
       <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 px-4 py-3">
         <div className="flex items-center gap-1.5 overflow-x-auto min-w-0 [&::-webkit-scrollbar]:hidden" style={{ scrollbarWidth: 'none' }}>
+          <button onClick={togglePreviews} aria-expanded={!previewsCollapsed}
+            title={previewsCollapsed ? 'Show Now Showing and Up Next' : 'Hide Now Showing and Up Next for more room'}
+            aria-label={previewsCollapsed ? 'Show Now Showing and Up Next' : 'Hide Now Showing and Up Next'}
+            className="shrink-0 h-8 w-8 rounded-lg border border-border text-muted hover:text-[#f5f5f5] flex items-center justify-center">
+            <ChevronUp size={15} className={`transition-transform ${previewsCollapsed ? 'rotate-180' : ''}`} />
+          </button>
           {groupForGrid?.itemId === currentGroup?.itemId && currentSections.map(sec => (
             <button key={sec.idx} onClick={() => jumpToSection(sec.idx)} title={sec.label}
               className={`shrink-0 h-8 min-w-[2.5rem] max-w-[11rem] truncate px-2.5 rounded-lg border text-xs font-semibold transition-colors ${

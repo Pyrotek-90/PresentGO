@@ -325,3 +325,31 @@ struct MacTextSize: ViewModifier {
         }
     }
 }
+
+// MARK: - Page width on the Mac
+
+/// On a wide Mac window the iPad layouts stretch edge to edge. On the Mac each page's content
+/// sits in a centered column, like the website (max-w-4xl and friends); the iPad is unchanged.
+struct MacCentered: ViewModifier {
+    let maxWidth: CGFloat
+    var grouped = true
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if MacDisplays.isMac {
+            content
+                .frame(maxWidth: maxWidth)
+                .frame(maxWidth: .infinity)
+                .background(grouped ? Color(uiColor: .systemGroupedBackground) : Color(uiColor: .systemBackground))
+        } else {
+            content
+        }
+    }
+}
+
+extension View {
+    /// A centered column on the Mac (896 points like the website's pages), unchanged on iPad and iPhone.
+    func macCentered(_ maxWidth: CGFloat = 896, grouped: Bool = true) -> some View {
+        modifier(MacCentered(maxWidth: maxWidth, grouped: grouped))
+    }
+}

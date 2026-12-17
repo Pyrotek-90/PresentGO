@@ -141,6 +141,7 @@ struct MediaLibraryView: View {
                 }
                 .padding()
             }
+            .macCentered(896, grouped: false)
             .overlay {
                 if loading && items.isEmpty && folders.isEmpty { ProgressView() }
                 else if !loading && shownItems.isEmpty && shownFolders.isEmpty {

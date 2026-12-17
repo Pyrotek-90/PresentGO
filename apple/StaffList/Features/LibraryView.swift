@@ -171,6 +171,7 @@ struct LibraryView: View {
                     }
                 }
             }
+            .macCentered(896, grouped: false)
             .listStyle(.plain)
             .safeAreaInset(edge: .top, spacing: 0) {
                 if adding.active { AddToSetBar(model: adding) }

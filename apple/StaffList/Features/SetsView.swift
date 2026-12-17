@@ -109,6 +109,7 @@ struct SetsView: View {
                     }
                 }
             }
+            .macCentered(896, grouped: true)
             .overlay {
                 if loading && sets.isEmpty { ProgressView() }
                 else if let error { ContentUnavailableView("Couldn't load sets", systemImage: "wifi.exclamationmark", description: Text(error)) }
@@ -438,6 +439,7 @@ struct SetDetailView: View {
             }
             SetTeamSection(set: set)
         }
+        .macCentered(768, grouped: true)
         .environment(\.defaultMinListRowHeight, 30)
     }
 

@@ -188,6 +188,7 @@ struct SettingsView: View {
                     .padding(.top, 4)
                 }
             }
+            .macCentered(720, grouped: true)
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .confirmationDialog("Sign out of StaffList?", isPresented: $confirmSignOut, titleVisibility: .visible) {
