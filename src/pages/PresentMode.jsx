@@ -17,6 +17,18 @@ export default function PresentMode() {
   // On the TV in the iPad / iPhone app: just the slide. No controls, no indicators, nothing to
   // tap (the TV can't be touched); the controller on the iPad / iPhone drives it.
   const tv = useMemo(isTvScreen, [])
+  // Wired displays from the web controller: ?screen=audience (only the slide) or ?screen=stage
+  // (current + next for the singers and band). Like the TV they only follow the controller;
+  // one click makes the window full screen on its display.
+  const screen = useMemo(() => new URLSearchParams(window.location.search).get('screen'), [])
+  const follower = tv || !!screen
+  const [isFull, setIsFull] = useState(() => !!document.fullscreenElement)
+  useEffect(() => {
+    const on = () => setIsFull(!!document.fullscreenElement)
+    document.addEventListener('fullscreenchange', on)
+    return () => document.removeEventListener('fullscreenchange', on)
+  }, [])
+  const goFull = () => { document.documentElement.requestFullscreen?.().catch(() => {}) }
 
   // Controls overlay visibility (tap center to toggle)
   const [showControls, setShowControls] = useState(false)
@@ -78,9 +90,9 @@ export default function PresentMode() {
   useEffect(() => {
     if (!loaded || !channelRef.current) return
     if (!helloSent.current) { helloSent.current = true; channelRef.current.sendStatus({ type: 'HELLO' }); return }
-    if (tv) return
+    if (follower) return
     channelRef.current.sendStatus({ type: 'STATUS', current, blank, total: slides.length })
-  }, [current, blank, loaded, slides.length, tv])
+  }, [current, blank, loaded, slides.length, follower])
 
   // ── Keyboard navigation ─────────────────────────────────────────────────────
   const handleKey = useCallback((e) => {
@@ -95,10 +107,10 @@ export default function PresentMode() {
   }, [slides.length])
 
   useEffect(() => {
-    if (tv) return
+    if (follower) return
     window.addEventListener('keydown', handleKey)
     return () => window.removeEventListener('keydown', handleKey)
-  }, [handleKey, tv])
+  }, [handleKey, follower])
 
   // ── Controls auto-hide ──────────────────────────────────────────────────────
   const showControlsTemporarily = useCallback(() => {
@@ -181,14 +193,19 @@ export default function PresentMode() {
   }, [slides])
   const dynamicFontSize = slide ? fits[slide.itemId] || '3rem' : '3rem'
 
+  if (screen === 'stage') {
+    return <StageScreen slides={slides} current={current} blank={blank} loaded={loaded} isFull={isFull} goFull={goFull} />
+  }
+
   return (
     <div
       className="fixed inset-0 bg-black flex items-center justify-center select-none"
       style={{ cursor: 'none', touchAction: 'none' }}
-      onClick={tv ? undefined : handleClick}
-      onTouchStart={tv ? undefined : handleTouchStart}
-      onTouchEnd={tv ? undefined : handleTouchEnd}
+      onClick={screen ? (isFull ? undefined : goFull) : tv ? undefined : handleClick}
+      onTouchStart={follower ? undefined : handleTouchStart}
+      onTouchEnd={follower ? undefined : handleTouchEnd}
     >
+      {screen && !isFull && <FullHint label="Audience" />}
       {/* Loading spinner */}
       {!loaded && (
         <div className="w-8 h-8 border-2 border-white/20 border-t-white/80 rounded-full animate-spin" />
@@ -229,7 +246,7 @@ export default function PresentMode() {
       {blank && <div className="fixed inset-0 bg-black" />}
 
       {/* Slide dot indicator */}
-      {!tv && loaded && !blank && slides.length > 1 && (
+      {!follower && loaded && !blank && slides.length > 1 && (
         <div className="fixed bottom-4 left-1/2 -translate-x-1/2 flex gap-1.5">
           {slides.map((_, i) => (
             <div
@@ -241,7 +258,7 @@ export default function PresentMode() {
       )}
 
       {/* ── Floating controls overlay — appears on center tap, auto-hides ── */}
-      {!tv && <div
+      {!follower && <div
         className={`fixed bottom-12 left-1/2 -translate-x-1/2 transition-all duration-300 ${
           showControls ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4 pointer-events-none'
         }`}
@@ -288,6 +305,56 @@ export default function PresentMode() {
           swipe left/right · tap edges · tap center to toggle
         </p>
       </div>}
+    </div>
+  )
+}
+
+// "Click for full screen" on a wired display window (browsers need one click in the window).
+function FullHint({ label }) {
+  return (
+    <div className="fixed top-6 left-1/2 -translate-x-1/2 z-10 rounded-full bg-white/10 border border-white/15 px-4 py-2 text-sm text-white/80"
+      style={{ cursor: 'pointer' }}>
+      {label} screen · drag this window to its display, then click to go full screen
+    </div>
+  )
+}
+
+// Stage display: the current slide large and the next one under it, with the song and section,
+// and a warning while the audience screen is blanked. Sizes follow the window.
+function StageScreen({ slides, current, blank, loaded, isFull, goFull }) {
+  const cur = slides[current]
+  const next = slides[current + 1]
+  const nextTitle = !next ? 'End of the set'
+    : next.itemId !== cur?.itemId && next.itemTitle ? `${next.itemTitle}${next.label ? ` · ${next.label}` : ''}`
+    : next.label || ''
+  const lines = (s, big) => !s ? null
+    : s.lines?.length ? s.lines.map((l, i) => (
+        <div key={i} style={{ marginTop: i ? '0.3em' : 0 }}>
+          <p className="font-bold leading-tight">{l}</p>
+          {s.subs?.[i] && <p className="font-semibold leading-tight opacity-60" style={{ fontSize: '0.55em' }}>[{s.subs[i]}]</p>}
+        </div>
+      ))
+    : <p className="font-bold">{s.title || (big ? '' : '—')}</p>
+  return (
+    <div className="fixed inset-0 bg-black text-white flex flex-col select-none" style={{ padding: '3vh 3vw', cursor: isFull ? 'none' : 'pointer' }}
+      onClick={isFull ? undefined : goFull}>
+      {!isFull && <FullHint label="Stage" />}
+      <div className="flex items-center gap-4 text-[#9a9a9a] font-semibold" style={{ fontSize: '2.6vh' }}>
+        <span className="truncate">{cur?.itemTitle || ''}</span>
+        {cur?.label && <span className="px-3 rounded-full bg-white/10 text-white/85 uppercase">{cur.label}</span>}
+        <span className="flex-1" />
+        {blank && <span className="text-red-400">Audience screen blank</span>}
+        <span className="tabular-nums">{loaded ? `${current + 1} / ${slides.length}` : ''}</span>
+      </div>
+      <div className="flex-[62] min-h-0 flex flex-col items-center justify-center text-center" style={{ fontSize: '6.2vh' }}>
+        {lines(cur, true)}
+      </div>
+      <div className="border-t border-white/15 pt-[1.5vh] flex gap-3 font-semibold" style={{ fontSize: '2.6vh' }}>
+        <span className="text-cyan-300">NEXT</span><span className="text-[#9a9a9a] truncate">{nextTitle}</span>
+      </div>
+      <div className="flex-[26] min-h-0 flex flex-col items-center justify-center text-center text-white/55" style={{ fontSize: '3.8vh' }}>
+        {lines(next, false)}
+      </div>
     </div>
   )
 }

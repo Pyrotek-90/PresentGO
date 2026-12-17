@@ -6,10 +6,11 @@ import TitleSlide from '../components/TitleSlide'
 import { buildPresentationSlides } from '../lib/lyricFormatter'
 import { groupFit } from '../lib/slideFit'
 import { useUpgrade } from '../contexts/UpgradeContext'
+import { RemoteQR, RemoteStatus, RemoteDialog, useDisplays, DisplayList, openScreens } from '../components/present/PresentSetup'
 import { hasNativeDisplay, displayStatus, onDisplayChange, showOnDisplay, hideDisplay } from '../lib/externalDisplay'
 import {
   ChevronLeft, ChevronRight, XSquare, X, Tv, ArrowLeft,
-  MonitorPlay, ArrowRight, Radio, Wifi,
+  MonitorPlay, ArrowRight, Radio, Wifi, Airplay, Cable, QrCode, Maximize,
   Music, Star, Megaphone, FolderOpen, Layers, LayoutGrid, AlignLeft, Repeat,
 } from 'lucide-react'
 
@@ -35,136 +36,169 @@ function TvStatus({ tv }) {
   )
 }
 
-function ConnectStep({ setId, setName, tv, onContinue, onBack }) {
-  const [opened, setOpened] = useState(false)
-  const [copied, setCopied] = useState(false)
-  const presentUrl = `${window.location.origin}/present/${setId}`
+// Presentation Mode building blocks: a numbered step card and a big choice button.
+const Step = ({ n, title, children }) => (
+  <div className="card space-y-3">
+    <div className="flex items-center gap-2.5">
+      <span className="w-6 h-6 rounded-full bg-accent/20 text-accent-light text-xs flex items-center justify-center font-semibold shrink-0">{n}</span>
+      <span className="text-sm font-medium">{title}</span>
+    </div>
+    {children}
+  </div>
+)
+const Choice = ({ icon: Icon, title, text, onClick }) => (
+  <button onClick={onClick} className="card w-full text-left flex items-start gap-4 hover:border-accent/60 transition-colors">
+    <span className="w-12 h-12 rounded-xl bg-accent/20 flex items-center justify-center shrink-0"><Icon size={22} className="text-accent-light" /></span>
+    <span className="flex-1 min-w-0">
+      <span className="block font-semibold">{title}</span>
+      <span className="block text-sm text-muted mt-0.5">{text}</span>
+    </span>
+    <ArrowRight size={18} className="text-muted mt-3 shrink-0" />
+  </button>
+)
 
-  const openPresent = () => {
-    window.open(presentUrl, '_blank')
-    setOpened(true)
+
+function ConnectStep({ setId, setName, tv, remoteConnected, displays, onContinue, onMirror, onBack }) {
+  // How the screen is connected: null (asking), 'mirror' or 'wired'.
+  const [mode, setMode] = useState(null)
+  const device = tv.native ? (window.innerWidth >= 768 ? 'iPad' : 'iPhone') : 'computer'
+
+  // Mirroring: as soon as a phone remote joins, show the slide full screen.
+  useEffect(() => { if (mode === 'mirror' && remoteConnected) onMirror() }, [mode, remoteConnected]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const startWired = () => {
+    if (!tv.native) openScreens(setId, displays.chosen)
+    onContinue(displays.chosen)
   }
-  const copyLink = async () => {
-    try { await navigator.clipboard.writeText(presentUrl); setCopied(true); setTimeout(() => setCopied(false), 2500) } catch { /* ignore */ }
-  }
-
-  const wifi = {
-    title: 'Connect to the same Wi-Fi',
-    body: (
-      <ul className="space-y-2">
-        <Bullet>Your {tv.native ? 'iPad or iPhone' : 'device'} and your Apple TV (or AirPlay TV) must be on the <W>same Wi-Fi network</W>, or AirPlay won't find the TV.</Bullet>
-      </ul>
-    ),
-  }
-
-  // In the iPad / iPhone app the TV is a second screen: it shows only Now Showing.
-  const appSteps = [
-    wifi,
-    {
-      title: 'Turn on Screen Mirroring',
-      body: (
-        <ul className="space-y-2">
-          <Bullet>Swipe down from the top-right corner to open <W>Control Center</W> → tap <W>Screen Mirroring</W> → choose your TV.</Bullet>
-          <Bullet>The TV shows <W>only the Now Showing slide</W>, full screen. Your {window.innerWidth >= 768 ? 'iPad' : 'iPhone'} keeps the controller with Up Next, the run order and all your slides.</Bullet>
-        </ul>
-      ),
-      extra: <TvStatus tv={tv} />,
-    },
-    {
-      title: 'Run the service from here',
-      body: (
-        <ul className="space-y-2">
-          <Bullet>Tap a slide to put it on the TV. <W>Blank</W> clears the TV; <W>Loop</W> cycles the current item.</Bullet>
-          <Bullet>Keep StaffList open on this screen while presenting. If you switch apps, iOS goes back to mirroring the whole screen.</Bullet>
-        </ul>
-      ),
-    },
-  ]
-
-  // In a web browser, Screen Mirroring copies the whole screen, so the slide needs its own screen.
-  const browserSteps = [
-    wifi,
-    {
-      title: 'Put the presentation screen on the TV',
-      body: (
-        <div className="space-y-3">
-          <p className="text-sm"><W>Best: a second device on the TV.</W></p>
-          <ul className="space-y-2">
-            <Bullet>On the device connected to the TV (a Mac or laptop by HDMI or AirPlay, or a second iPad mirroring), sign in to StaffList and open this link full screen:</Bullet>
-          </ul>
-          <div className="flex gap-2">
-            <code className="flex-1 min-w-0 truncate rounded-lg border border-border bg-[#141414] px-2.5 py-2 text-xs text-muted">{presentUrl}</code>
-            <button onClick={copyLink} className="btn-ghost text-xs !px-3 shrink-0 border border-border rounded-lg">{copied ? 'Copied' : 'Copy link'}</button>
-          </div>
-          <ul className="space-y-2">
-            <Bullet>The TV then shows <W>only the Now Showing slide</W>, and this device is the controller. They stay in step automatically.</Bullet>
-          </ul>
-          <p className="text-sm pt-1"><W>One iPad only:</W></p>
-          <ul className="space-y-2">
-            <Bullet>Open the presentation screen, then Control Center → <W>Screen Mirroring</W> → your TV. Mirroring copies whatever is on the iPad, so <W>stay on the presentation screen</W>: swipe or tap its edges to change slides, tap the center for Prev / Next / Blank.</Bullet>
-          </ul>
-          <button
-            onClick={openPresent}
-            className={`w-full flex items-center justify-center gap-2 py-2.5 rounded-lg text-sm font-medium border transition-colors ${
-              opened ? 'border-green-500/40 text-green-400 bg-green-500/10' : 'btn-primary'}`}
-          >
-            <MonitorPlay size={16} />
-            {opened ? '✓ Presentation screen opened' : 'Open Presentation Screen on this device'}
-          </button>
-        </div>
-      ),
-    },
-    {
-      title: 'Coming soon: one iPad or iPhone',
-      body: (
-        <ul className="space-y-2">
-          <Bullet>In the <W>StaffList app</W> for iPad and iPhone, the TV will show only Now Showing while you keep this controller in your hand — no second device needed.</Bullet>
-        </ul>
-      ),
-    },
-  ]
-
-  const steps = tv.native ? appSteps : browserSteps
 
   return (
     <div className="flex flex-col h-full bg-[#0a0a0a]">
       <div className="flex items-center gap-3 px-6 py-4 border-b border-border shrink-0">
-        <button onClick={onBack} className="btn-ghost flex items-center gap-1.5 text-sm !px-2 !py-1.5 shrink-0">
-          <ArrowLeft size={16} /> Program
+        <button onClick={mode ? () => setMode(null) : onBack} className="btn-ghost flex items-center gap-1.5 text-sm !px-2 !py-1.5 shrink-0">
+          <ArrowLeft size={16} /> {mode ? 'Back' : 'Program'}
         </button>
         <Tv size={18} className="text-accent" />
         <span className="font-medium text-sm truncate">{setName || 'Loading…'}</span>
         <span className="text-xs text-muted shrink-0">· Presentation Mode</span>
       </div>
-      <div className="flex-1 overflow-y-auto flex items-center justify-center p-6">
-        <div className="w-full max-w-lg space-y-5">
-          <div className="text-center space-y-2">
-            <div className="w-14 h-14 rounded-2xl bg-accent/20 flex items-center justify-center mx-auto">
-              <Wifi size={26} className="text-accent-light" />
+      <div className="flex-1 overflow-y-auto flex items-start sm:items-center justify-center p-6">
+        <div className="w-full max-w-xl space-y-5">
+          {!mode && <>
+            <div className="text-center space-y-2">
+              <div className="w-14 h-14 rounded-2xl bg-accent/20 flex items-center justify-center mx-auto"><Tv size={26} className="text-accent-light" /></div>
+              <h2 className="text-xl font-semibold">How is the screen connected?</h2>
+              <p className="text-muted text-sm">Your program is ready.</p>
             </div>
-            <h2 className="text-xl font-semibold">Presentation Mode</h2>
-            <p className="text-muted text-sm">Your program is ready. The TV shows only the Now Showing slide.</p>
-          </div>
+            <Choice icon={Airplay} title="Screen Mirroring (AirPlay)" onClick={() => setMode('mirror')}
+              text={`This ${device} shows the slides full screen and is mirrored to the TV. Your phone is the remote: the program, song structure, Next and Back.`} />
+            <Choice icon={Cable} title="Wired (HDMI / USB-C)" onClick={() => setMode('wired')}
+              text={tv.native ? `The TV shows only the slide; this ${device} keeps the controller.`
+                : 'Choose which connected display is the Audience screen and which is the Stage screen. This screen keeps the controller.'} />
+            <button onClick={() => onContinue([])} className="w-full text-sm text-accent-light hover:underline">No screen yet? Open the controller to rehearse</button>
+          </>}
 
-          {steps.map(({ title, body, extra }, i) => (
-            <div key={title} className="card space-y-3">
-              <div className="flex items-center gap-2.5">
-                <span className="w-6 h-6 rounded-full bg-accent/20 text-accent-light text-xs flex items-center justify-center font-semibold shrink-0">
-                  {i + 1}
-                </span>
-                <span className="text-sm font-medium">{title}</span>
+          {mode === 'mirror' && <>
+            <div className="text-center space-y-1">
+              <h2 className="text-xl font-semibold">Screen Mirroring</h2>
+              <p className="text-muted text-sm">Mirror this {device} to the TV, then pair your phone as the remote.</p>
+            </div>
+            <Step n={1} title="Mirror to the TV">
+              <ul className="space-y-2">
+                {tv.native
+                  ? <Bullet>Open <W>Control Center</W> → <W>Screen Mirroring</W> → choose your TV (same Wi-Fi as the TV).</Bullet>
+                  : <Bullet>On a Mac: <W>Control Center</W> in the menu bar → <W>Screen Mirroring</W> → your TV. On Windows: <W>Windows key + K</W> (or use an HDMI cable set to Duplicate).</Bullet>}
+              </ul>
+            </Step>
+            <Step n={2} title="Pair your phone as the remote">
+              <div className="flex flex-col sm:flex-row items-center gap-5">
+                <RemoteQR setId={setId} size={150} />
+                <ul className="space-y-2 flex-1">
+                  <Bullet>Scan with the phone's camera. The remote shows the <W>program</W>, each song's <W>structure</W>, and <W>Next</W>, <W>Back</W>, <W>Blank</W> and <W>Loop</W>.</Bullet>
+                  <li><RemoteStatus connected={remoteConnected} /></li>
+                </ul>
               </div>
-              {body}
-              {extra}
+            </Step>
+            <p className="text-center text-xs text-muted">When the phone connects, this screen switches to the full-screen slide. Press Esc (or tap the top-left corner) for the controller.</p>
+            <div className="grid grid-cols-2 gap-2">
+              <button onClick={() => onContinue([])} className="btn-ghost border border-border rounded-lg py-3 text-sm font-medium">Use the controller</button>
+              <button onClick={onMirror} className="btn-primary py-3 flex items-center justify-center gap-2">Show the slide <ArrowRight size={16} /></button>
             </div>
-          ))}
+          </>}
 
-          <button onClick={onContinue} className="btn-primary w-full flex items-center justify-center gap-2 py-3 text-base">
-            {tv.native && !tv.connected ? 'Start Controlling' : 'Display is ready — Start Controlling'} <ArrowRight size={18} />
-          </button>
-          <p className="text-center text-xs text-muted">No display? You can still use the controller to rehearse{tv.native ? ', and connect the TV at any time' : ''}.</p>
+          {mode === 'wired' && <>
+            <div className="text-center space-y-1">
+              <h2 className="text-xl font-semibold">Wired displays</h2>
+              <p className="text-muted text-sm">Choose what each display shows.</p>
+            </div>
+            {tv.native ? (
+              <Step n={1} title="Connect the TV">
+                <ul className="space-y-2">
+                  <Bullet>Plug the TV into the {device} with a <W>USB-C to HDMI adapter</W>. It shows <W>only the slide</W>; this {device} keeps the controller.</Bullet>
+                </ul>
+                <TvStatus tv={tv} />
+              </Step>
+            ) : <>
+              <Step n={1} title="Connect your displays">
+                <ul className="space-y-2">
+                  <Bullet>Plug the projector or TV into the computer (<W>HDMI</W> or <W>USB-C</W>) and set it to <W>extend</W> the desktop, not mirror it.</Bullet>
+                </ul>
+              </Step>
+              <Step n={2} title="Choose what each display shows">
+                {displays.supported ? (
+                  displays.screens.length ? <DisplayList displays={displays} /> : (
+                    <div className="space-y-2">
+                      <button onClick={displays.find} className="btn-primary w-full py-2.5 flex items-center justify-center gap-2"><MonitorPlay size={16} /> Find my displays</button>
+                      <p className="text-xs text-muted">Your browser asks once to allow window management, so StaffList can open a window on each display.</p>
+                    </div>
+                  )
+                ) : (
+                  <div className="space-y-2">
+                    <p className="text-sm text-muted">This browser can't see your displays (Chrome and Edge can). Open the windows here, drag each one to its display, then click it to go full screen.</p>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button onClick={() => openScreens(setId, [{ role: 'audience' }])} className="btn-ghost border border-border rounded-lg py-2.5 text-sm">Open Audience window</button>
+                      <button onClick={() => openScreens(setId, [{ role: 'stage' }])} className="btn-ghost border border-border rounded-lg py-2.5 text-sm">Open Stage window</button>
+                    </div>
+                  </div>
+                )}
+                {displays.error && <p className="text-xs text-amber-300">{displays.error}</p>}
+                {displays.supported && displays.screens.length === 1 && (
+                  <p className="text-sm text-muted">Only this display is connected. Plug in the projector or TV; it appears here by itself.</p>
+                )}
+              </Step>
+              <Step n={3} title="Run the service from here">
+                <ul className="space-y-2">
+                  <Bullet><W>Audience</W> shows only the slide; <W>Stage</W> shows the current and next slide for the singers and band. Click each window once to make it full screen.</Bullet>
+                  <Bullet>Pair a phone as a remote any time from <W>Remote</W> at the top of the controller.</Bullet>
+                </ul>
+              </Step>
+            </>}
+            <button onClick={startWired} className="btn-primary w-full flex items-center justify-center gap-2 py-3 text-base">
+              Start Presenting <ArrowRight size={18} />
+            </button>
+          </>}
         </div>
       </div>
+    </div>
+  )
+}
+
+// Screen Mirroring: the slide full screen on this device (mirrored to the TV); a phone is the
+// remote. Click / tap the right of the screen for next, the left for back; Esc for the controller.
+function MirrorSlide({ slide, blank, fit, onPrev, onNext, onExit, remote }) {
+  const [hint, setHint] = useState(true)
+  useEffect(() => { const t = setTimeout(() => setHint(false), 4000); return () => clearTimeout(t) }, [])
+  useEffect(() => { document.documentElement.requestFullscreen?.().catch(() => {}) ; return () => { if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}) } }, [])
+  return (
+    <div className="fixed inset-0 z-[65] bg-black flex items-center justify-center select-none" style={{ cursor: 'none' }}
+      onClick={e => { setHint(false); (e.clientX < window.innerWidth / 3 ? onPrev : onNext)() }}>
+      <div className="w-full max-h-full aspect-video" style={{ maxWidth: 'calc(100vh * 16 / 9)' }}>
+        {!blank && <SlideThumb slide={slide} live={false} onClick={() => {}} large fit={fit} className="!border-0 !rounded-none !shadow-none pointer-events-none" />}
+      </div>
+      <button onClick={e => { e.stopPropagation(); onExit() }} aria-label="Back to the controller"
+        className="fixed top-0 left-0 w-16 h-16 opacity-0 focus:opacity-100" />
+      {hint && <p className="fixed bottom-6 left-1/2 -translate-x-1/2 rounded-full bg-white/10 px-4 py-1.5 text-xs text-white/60">
+        {remote ? 'Phone remote connected · ' : 'Click the edges to move · '}Esc for the controller
+      </p>}
     </div>
   )
 }
@@ -334,6 +368,14 @@ function ControllerInner() {
   const chooseGridMode = m => { setGridMode(m); try { localStorage.setItem('controller-grid-mode', m) } catch { /* ignore */ } }
   // Loop: advance through the current item's slides every LOOP_SECS seconds, back to its first slide after the last
   const [looping, setLooping] = useState(false)
+  const loopingRef = useRef(false)
+  loopingRef.current = looping
+  // Phone remote and Screen Mirroring
+  const [remoteConnected, setRemoteConnected] = useState(false)
+  const [mirroring, setMirroring] = useState(false)
+  const [showRemote, setShowRemote] = useState(false)
+  const [screens, setScreens] = useState([])   // wired Audience / Stage windows, to reopen
+  const displays = useDisplays()
   const [stripFocus, setStripFocus] = useState(null)   // { idx, n }: scroll the strip so idx comes first
   const channelRef = useRef(null)
   const currentRef = useRef(0), blankRef = useRef(false)
@@ -446,9 +488,15 @@ function ControllerInner() {
         }
       },
       onStatus: payload => {
-        if (payload.type === 'STATUS') { setCurrent(payload.current); setBlank(payload.blank) }
+        if (payload.type === 'STATUS') { if (Number.isInteger(payload.current)) setCurrent(payload.current); if (typeof payload.blank === 'boolean') setBlank(payload.blank) }
         // a presentation screen (or the TV) just opened: bring it to where we are
-        else if (payload.type === 'HELLO') ch.sendControl({ type: 'SYNC', index: currentRef.current, blank: blankRef.current })
+        else if (payload.type === 'HELLO') {
+          ch.sendControl({ type: 'SYNC', index: currentRef.current, blank: blankRef.current })
+          if (payload.role === 'remote') {
+            setRemoteConnected(true)
+            ch.sendStatus({ type: 'STATUS', current: currentRef.current, blank: blankRef.current, looping: loopingRef.current })
+          }
+        }
       },
     })
     channelRef.current = ch
@@ -480,6 +528,10 @@ function ControllerInner() {
     return () => clearTimeout(t)
   }, [looping, blank, current, currentGroup, go])
 
+  useEffect(() => {
+    channelRef.current?.sendStatus({ type: 'STATUS', current: currentRef.current, blank: blankRef.current, looping })
+  }, [looping])
+
   const handleDisconnect = useCallback(() => {
     send({ type: 'EXIT' })
     navigate(`/sets/${setId}`)
@@ -491,15 +543,18 @@ function ControllerInner() {
       if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === ' ') go(current + 1)
       else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') go(current - 1)
       else if (e.key === 'b' || e.key === 'B') toggleBlank()
-      else if (e.key === 'Escape') handleDisconnect()
+      else if (e.key === 'Escape') { if (mirroring) setMirroring(false); else handleDisconnect() }
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
-  }, [current, go, toggleBlank, handleDisconnect, connected])
+  }, [current, go, toggleBlank, handleDisconnect, connected, mirroring])
 
 
   if (!connected) {
-    return <ConnectStep setId={setId} setName={setName} tv={tv} onContinue={() => setConnected(true)} onBack={() => navigate(`/sets/${setId}`)} />
+    return <ConnectStep setId={setId} setName={setName} tv={tv} remoteConnected={remoteConnected} displays={displays}
+      onContinue={chosen => { setScreens(chosen || []); setConnected(true) }}
+      onMirror={() => { setConnected(true); setMirroring(true) }}
+      onBack={() => navigate(`/sets/${setId}`)} />
   }
 
   const curr = slides[current]
@@ -513,6 +568,9 @@ function ControllerInner() {
 
   return (
     <div className="flex flex-col h-full bg-[#0a0a0a]">
+      {mirroring && <MirrorSlide slide={curr} blank={blank} fit={curr ? fits[curr.itemId] : null} remote={remoteConnected}
+        onPrev={() => go(current - 1)} onNext={() => go(current + 1)} onExit={() => setMirroring(false)} />}
+      {showRemote && <RemoteDialog setId={setId} onClose={() => setShowRemote(false)} />}
 
       {/* Header */}
       <div className="flex items-center gap-2 px-4 h-[52px] border-b border-border shrink-0">
@@ -526,7 +584,23 @@ function ControllerInner() {
             <Tv size={13} /> {tv.connected ? 'TV' : 'No TV'}
           </span>
         )}
-        <span className={`${tv.native ? '' : 'ml-auto '}text-xs text-muted shrink-0 hidden sm:inline`}>Slide {current + 1} of {slides.length}</span>
+        <div className={`${tv.native ? '' : 'ml-auto '}flex items-center gap-1.5 shrink-0`}>
+          {screens.length > 0 && (
+            <button onClick={() => openScreens(setId, screens)} title="Open the Audience and Stage windows again"
+              className="flex items-center gap-1.5 text-xs px-2 h-7 rounded-md border border-border text-muted hover:text-[#f5f5f5]">
+              <MonitorPlay size={13} /> <span className="hidden md:inline">Displays</span>
+            </button>
+          )}
+          <button onClick={() => setMirroring(true)} title="Show the slide full screen here (for Screen Mirroring)"
+            className="flex items-center gap-1.5 text-xs px-2 h-7 rounded-md border border-border text-muted hover:text-[#f5f5f5]">
+            <Maximize size={13} /> <span className="hidden md:inline">Show Slide</span>
+          </button>
+          <button onClick={() => setShowRemote(true)} title="Use a phone as a remote"
+            className={`flex items-center gap-1.5 text-xs px-2 h-7 rounded-md border ${remoteConnected ? 'border-green-500/40 text-green-400' : 'border-border text-muted hover:text-[#f5f5f5]'}`}>
+            <QrCode size={13} /> <span className="hidden md:inline">Remote</span>
+          </button>
+        </div>
+        <span className="text-xs text-muted shrink-0 hidden sm:inline">Slide {current + 1} of {slides.length}</span>
         <button onClick={handleDisconnect} className="btn-danger flex items-center gap-1.5 text-sm px-3 h-9 shrink-0 ml-auto sm:ml-0">
           <X size={14} /> End
         </button>
