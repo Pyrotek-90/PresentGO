@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { ChevronLeft, ChevronRight, EyeOff, Eye, X, Radio, Repeat, ListTree, GalleryHorizontal } from 'lucide-react'
+import { ChevronLeft, ChevronRight, ChevronDown, EyeOff, Eye, X, Radio, Repeat, ListTree, GalleryHorizontal } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { openControlChannel } from '../lib/controlChannel'
 import { buildPresentationSlides } from '../lib/lyricFormatter'
@@ -21,6 +21,9 @@ export default function Remote() {
   const [error, setError] = useState(null)
   const [showSongs, setShowSongs] = useState(true)
   const [looping, setLooping] = useState(false)
+  const [programOpen, setProgramOpen] = useState(() => { try { return localStorage.getItem('stafflist.remoteProgramOpen') !== '0' } catch { return true } })
+  const toggleProgram = () => setProgramOpen(o => { try { localStorage.setItem('stafflist.remoteProgramOpen', o ? '0' : '1') } catch { /* ignore */ } return !o })
+  const [selectedId, setSelectedId] = useState(null)
   // Program first (every item with its song structure) or slide previews; remembered per phone.
   const [layout, setLayout] = useState(() => { try { return localStorage.getItem('stafflist.remoteLayout') || 'program' } catch { return 'program' } })
   const pickLayout = l => { setLayout(l); try { localStorage.setItem('stafflist.remoteLayout', l) } catch { /* ignore */ } }
@@ -108,10 +111,15 @@ export default function Remote() {
   const group = groups.find(g => g.range.includes(current))
   const sections = group ? group.range.filter(i => slides[i].label).map(i => ({ label: slides[i].label, idx: i })) : []
   const activeSection = [...sections].reverse().find(s => s.idx <= current)?.idx
-  // Program first: keep the item being shown in view as the service moves on.
+  // The open item follows the service; a tapped item stays open until the service moves to another.
+  useEffect(() => { if (group) setSelectedId(group.itemId) }, [group?.itemId]) // eslint-disable-line react-hooks/exhaustive-deps
+  const selected = groups.find(g => g.itemId === selectedId) || group || groups[0]
+  const selSections = selected ? selected.range.filter(i => slides[i].label).map(i => ({ label: slides[i].label, idx: i })) : []
+  const selLive = selected && selected.itemId === group?.itemId ? [...selSections].reverse().find(x => x.idx <= current)?.idx : null
+  // Keep the slide on screen in view.
   useEffect(() => {
-    document.querySelector('[data-active]')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-  }, [group?.itemId, layout])
+    if (layout === 'program') document.querySelector('[data-card]')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [current, layout])
   const curr = slides[current]
   const next = slides[current + 1]
 
@@ -147,35 +155,72 @@ export default function Remote() {
       )}
 
       {layout === 'program' ? (
-      <div className="flex-1 min-h-0 overflow-y-auto px-4 py-3">
+      <div className="flex-1 min-h-0 overflow-y-auto px-4 py-3 space-y-3">
+        {/* Program: fold it away; tap an item to open its lyrics below */}
         <div className="rounded-xl border border-border overflow-hidden bg-[#1a1a1a]">
-          {groups.map((g, n) => {
-            const on = g.itemId === group?.itemId
-            const secs = g.range.filter(i => slides[i].label).map(i => ({ label: slides[i].label, idx: i }))
-            const live = on ? [...secs].reverse().find(x => x.idx <= current)?.idx : null
+          <button onClick={toggleProgram} aria-expanded={programOpen} className="w-full flex items-center gap-2 px-3 py-3 text-left">
+            <ChevronDown size={15} className={`text-muted transition-transform ${programOpen ? '' : '-rotate-90'}`} />
+            <span className="text-sm font-semibold">Program</span>
+            <span className="text-xs text-muted">{groups.length}</span>
+            {!programOpen && selected && <span className="ml-auto text-sm text-accent-light truncate">{selected.title}</span>}
+          </button>
+          {programOpen && groups.map((g, n) => {
+            const live = g.itemId === group?.itemId
+            const open = g.itemId === selected?.itemId
             return (
-              <div key={g.itemId + g.first} data-active={on || undefined}
-                className={`px-3 py-3 border-b border-border last:border-b-0 ${on ? 'bg-[#2a2a2a]' : ''}`}>
-                <button onClick={() => go(g.first)} className="w-full flex items-center gap-2.5 text-left">
-                  <span className="w-5 text-xs text-muted">{n + 1}</span>
-                  <span className={`w-2 h-2 rounded-full shrink-0 ${on ? 'bg-red-500' : 'border border-[#525252]'}`} />
-                  <span className={`flex-1 truncate ${on ? 'font-semibold' : 'text-[#cfcfcf]'}`}>{g.title}</span>
-                  {on && <span className="text-xs text-red-400 tabular-nums">{current - g.first + 1}/{g.range.length}</span>}
-                </button>
-                {secs.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5 mt-2 pl-9">
-                    {secs.map((x, i) => (
-                      <button key={i} onClick={() => go(x.idx)}
-                        className={`min-w-11 h-9 px-3 rounded-lg border text-sm font-semibold ${live === x.idx ? 'border-accent bg-accent/25 text-accent-light' : 'border-border text-muted'}`}>
-                        {abbreviate(x.label)}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
+              <button key={g.itemId + g.first} onClick={() => setSelectedId(g.itemId)}
+                className={`w-full flex items-center gap-2.5 px-3 py-3 border-t border-border text-left ${open ? 'bg-accent/15 shadow-[inset_3px_0_0_#22d3ee]' : ''}`}>
+                <span className="w-5 text-xs text-muted">{n + 1}</span>
+                <span className={`flex-1 truncate ${open ? 'font-semibold' : 'text-[#cfcfcf]'}`}>{g.title}</span>
+                {live && <span className="text-xs text-red-400 tabular-nums">● {current - g.first + 1}/{g.range.length}</span>}
+              </button>
             )
           })}
         </div>
+
+        {selected && <>
+          <div className="flex items-center gap-2">
+            <h2 className="font-semibold truncate flex-1">{selected.title}</h2>
+            {selected.itemId !== group?.itemId && <span className="text-xs text-muted">Not on screen</span>}
+          </div>
+          {selSections.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {selSections.map((x, i) => (
+                <button key={i} onClick={() => go(x.idx)}
+                  className={`min-w-11 h-9 px-3 rounded-lg border text-sm font-semibold ${selLive === x.idx ? 'border-accent bg-accent/25 text-accent-light' : 'border-border text-muted'}`}>
+                  {abbreviate(x.label)}
+                </button>
+              ))}
+            </div>
+          )}
+          {/* The item's slides as lyric cards; the one on screen outlined in red */}
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            {selected.range.map((i, k) => {
+              const sl = slides[i]
+              const live = i === current
+              return (
+                <button key={i} onClick={() => go(i)} data-card={live || undefined}
+                  className={`rounded-xl border p-3 text-left ${live ? 'border-red-500 border-2 bg-red-500/10' : 'border-border bg-[#1a1a1a]'}`}>
+                  <div className="flex items-center gap-2 mb-2">
+                    {sl.label && <span className="text-[11px] font-bold uppercase tracking-wide rounded px-1.5 py-0.5 bg-accent text-white">{sl.label}</span>}
+                    <span className="flex-1" />
+                    {live && <span className="text-[10px] font-bold text-red-400">{blank ? 'BLANKED' : 'ON SCREEN'}</span>}
+                    <span className="text-xs text-muted">{k + 1}</span>
+                  </div>
+                  <div className="text-center space-y-1.5 py-1">
+                    {(sl.lines || []).length === 0 && <p className="text-lg font-bold text-[#9a9a9a]">{sl.title || (sl.image ? 'Picture' : 'Blank')}</p>}
+                    {(sl.lines || []).map((l, j) => (
+                      <div key={j}>
+                        <p className="text-lg font-bold leading-snug">{l}</p>
+                        {sl.subs?.[j] && <p className="text-sm font-semibold text-[#a5a5a5]">{sl.subs[j]}</p>}
+                      </div>
+                    ))}
+                  </div>
+                </button>
+              )
+            })}
+          </div>
+        </>}
       </div>
       ) : (
       <div className="flex-1 min-h-0 overflow-y-auto px-4 py-3 space-y-3">
@@ -221,25 +266,25 @@ export default function Remote() {
       </div>
       )}
 
-      <footer className="shrink-0 grid grid-cols-[1fr_auto_auto_1.6fr] gap-2 p-3 border-t border-border bg-[#141414]">
-        <button onClick={() => go(current - 1)} disabled={current === 0} aria-label="Previous slide"
-          className="h-16 rounded-xl border border-border text-muted flex items-center justify-center disabled:opacity-30 active:bg-white/5">
-          <ChevronLeft size={30} />
-        </button>
-        <button onClick={toggleBlank} aria-label={blank ? 'Show the screen' : 'Blank the screen'}
-          className={`h-16 w-16 rounded-xl border flex flex-col items-center justify-center text-[11px] font-semibold ${blank ? 'border-white bg-white/10 text-white' : 'border-border text-muted'}`}>
-          {blank ? <Eye size={20} /> : <EyeOff size={20} />}{blank ? 'Show' : 'Blank'}
-        </button>
-        <button onClick={toggleLoop} aria-pressed={looping} aria-label="Loop this item"
-          className={`h-16 w-16 rounded-xl border flex flex-col items-center justify-center text-[11px] font-semibold ${looping ? 'border-accent bg-accent/25 text-accent-light' : 'border-border text-muted'}`}>
-          <Repeat size={20} />Loop
-        </button>
-        <button onClick={() => go(current + 1)} disabled={current >= slides.length - 1} aria-label="Next slide"
-          className="h-16 rounded-xl border border-accent bg-accent/25 text-accent-light flex items-center justify-center disabled:opacity-30 active:bg-accent/40">
-          <ChevronRight size={34} />
-        </button>
+      {/* Back · Loop · Blank · Next — the same size, evenly spread */}
+      <footer className="shrink-0 grid grid-cols-4 gap-2.5 p-3 border-t border-border bg-[#141414]">
+        <BarButton label="Back" icon={ChevronLeft} onClick={() => go(current - 1)} disabled={current === 0} />
+        <BarButton label="Loop" icon={Repeat} onClick={toggleLoop} on={looping} />
+        <BarButton label={blank ? 'Show' : 'Blank'} icon={blank ? Eye : EyeOff} onClick={toggleBlank} on={blank} />
+        <BarButton label="Next" icon={ChevronRight} onClick={() => go(current + 1)} disabled={current >= slides.length - 1} accent />
       </footer>
     </div>
+  )
+}
+
+function BarButton({ label, icon: Icon, onClick, disabled = false, on = false, accent = false }) {
+  return (
+    <button onClick={onClick} disabled={disabled} aria-label={label} aria-pressed={accent ? undefined : on}
+      className={`h-16 rounded-xl border flex flex-col items-center justify-center gap-0.5 text-xs font-semibold disabled:opacity-30 ${
+        accent ? 'border-accent bg-accent/25 text-accent-light active:bg-accent/40'
+        : on ? 'border-white bg-white/10 text-white' : 'border-border text-muted active:bg-white/5'}`}>
+      <Icon size={24} />{label}
+    </button>
   )
 }
 

@@ -277,14 +277,143 @@ struct RemoteView: View {
 
     // MARK: 1. Program first — every item with its song structure
 
+    /// Program first: the set list (collapsible; tap an item to open it), then the open item's
+    /// song structure and its lyrics as large text cards. Tap a section or a card to put it on screen.
     private var programLayout: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                programList(compact: false).padding(16)
+                VStack(alignment: .leading, spacing: 14) {
+                    programSelector
+                    if let g = selectedGroup {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                Text(g.title).font(.headline).lineLimit(1)
+                                Spacer()
+                                if g.id != model.currentGroup?.id {
+                                    Text("Not on screen").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+                                }
+                            }
+                            let secs = model.sections(of: g)
+                            if !secs.isEmpty {
+                                let live: Int? = g.id == model.currentGroup?.id ? secs.last(where: { $0.index <= model.index })?.index : nil
+                                FlowChips(items: secs.map { ($0.index, PresenterView.abbreviate($0.label)) }, active: live) { model.go(to: $0) }
+                            }
+                        }
+                        lyricCards(g)
+                    }
+                }
+                .padding(16)
             }
-            .onAppear { if let id = model.currentGroup?.id { proxy.scrollTo(id, anchor: .center) } }
-            .onChange(of: model.currentGroup?.id) { _, id in
-                if let id { withAnimation { proxy.scrollTo(id, anchor: .center) } }
+            .onChange(of: model.index) { _, i in
+                withAnimation { proxy.scrollTo("card-\(i)", anchor: .center) }
+            }
+        }
+        .onAppear { if selectedID == nil { selectedID = model.currentGroup?.id } }
+        .onChange(of: model.currentGroup?.id) { _, id in if let id { selectedID = id } }   // follow the service
+    }
+
+    @State private var selectedID: String?
+    @AppStorage("remoteProgramOpen") private var programOpen = true
+    private var selectedGroup: RemoteModel.Group? {
+        model.groups.first { $0.id == selectedID } ?? model.currentGroup ?? model.groups.first
+    }
+
+    /// The set list: tap a heading to fold it; tap an item to open its lyrics below.
+    private var programSelector: some View {
+        VStack(spacing: 0) {
+            Button { withAnimation(.snappy) { programOpen.toggle() } } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "chevron.down").rotationEffect(.degrees(programOpen ? 0 : -90))
+                        .font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
+                    Text("Program").font(.subheadline.weight(.semibold))
+                    Text("\(model.groups.count)").font(.caption).foregroundStyle(Theme.muted)
+                    Spacer()
+                    if !programOpen, let g = selectedGroup {
+                        Text(g.title).font(.subheadline).foregroundStyle(Theme.accentLight).lineLimit(1)
+                    }
+                }
+                .padding(.horizontal, 12).padding(.vertical, 11)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(programOpen ? "Hides the program" : "Shows the program")
+            if programOpen {
+                ForEach(Array(model.groups.enumerated()), id: \.offset) { n, g in
+                    let live = model.currentGroup?.id == g.id
+                    let open = selectedGroup?.id == g.id
+                    Theme.border.frame(height: 1)
+                    Button { selectedID = g.id } label: {
+                        HStack(spacing: 12) {
+                            Text("\(n + 1)").font(.caption).foregroundStyle(Theme.muted).frame(width: 18)
+                            Image(systemName: icon(g.type)).foregroundStyle(live ? Theme.red : Theme.accentLight).frame(width: 20)
+                            Text(g.title).font(.body.weight(open ? .semibold : .regular)).lineLimit(1)
+                                .foregroundStyle(open ? .white : Color(white: 0.8))
+                            Spacer(minLength: 4)
+                            if live {
+                                Text("● \(model.index - g.range.lowerBound + 1)/\(g.range.count)")
+                                    .font(.caption).foregroundStyle(Theme.red).monospacedDigit()
+                            }
+                        }
+                        .padding(.horizontal, 12).padding(.vertical, 12)
+                        .background(open ? Theme.accent.opacity(0.18) : .clear)
+                        .overlay(alignment: .leading) { if open { Theme.accentLight.frame(width: 3) } }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(open ? .isSelected : [])
+                }
+            }
+        }
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+    }
+
+    /// The item's slides as lyric cards (large white text); the one on screen outlined in red.
+    private func lyricCards(_ g: RemoteModel.Group) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10),
+                                 count: UIDevice.current.userInterfaceIdiom == .phone ? 1 : 2), spacing: 10) {
+            ForEach(Array(g.range), id: \.self) { i in
+                let slide = model.slides[i]
+                let live = i == model.index
+                Button { model.go(to: i) } label: {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            if let label = slide.label {
+                                Text(label.uppercased()).font(.caption.weight(.bold)).tracking(0.4)
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 7).padding(.vertical, 2)
+                                    .background(Theme.accent.opacity(0.9), in: RoundedRectangle(cornerRadius: 5))
+                            }
+                            Spacer()
+                            if live { Text(model.blank ? "BLANKED" : "ON SCREEN").font(.caption2.weight(.bold)).foregroundStyle(Theme.red) }
+                            Text("\(i - g.range.lowerBound + 1)").font(.caption).foregroundStyle(Theme.muted)
+                        }
+                        VStack(spacing: 6) {
+                            if slide.lines.isEmpty {
+                                Text(slide.title ?? (slide.image != nil ? "Picture" : "Blank"))
+                                    .font(.title3.weight(.bold)).foregroundStyle(Color(white: 0.6))
+                            }
+                            ForEach(Array(slide.lines.enumerated()), id: \.offset) { n, line in
+                                VStack(spacing: 2) {
+                                    Text(line).font(.title3.weight(.bold)).foregroundStyle(.white)
+                                    if let sub = slide.subs?[safe: n] ?? nil, !sub.isEmpty {
+                                        Text(sub).font(.subheadline.weight(.semibold)).foregroundStyle(Color(white: 0.65))
+                                    }
+                                }
+                            }
+                        }
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                    }
+                    .padding(12)
+                    .background(live ? Theme.red.opacity(0.12) : Theme.panel, in: RoundedRectangle(cornerRadius: 12))
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(live ? Theme.red : Theme.border, lineWidth: live ? 2 : 1))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .id("card-\(i)")
             }
         }
     }
@@ -371,8 +500,8 @@ struct RemoteView: View {
             HStack(spacing: 10) {
                 bigButton("Back", "chevron.left", on: false) { model.go(to: model.index - 1) }
                     .disabled(model.index == 0)
-                bigButton(model.blank ? "Show" : "Blank", model.blank ? "eye" : "eye.slash", on: model.blank) { model.toggleBlank() }
                 bigButton("Loop", "repeat", on: model.looping) { model.setLoop(!model.looping) }
+                bigButton(model.blank ? "Show" : "Blank", model.blank ? "eye" : "eye.slash", on: model.blank) { model.toggleBlank() }
             }
             .frame(height: 96)
             Button { showingProgram = true } label: {
@@ -471,29 +600,15 @@ struct RemoteView: View {
         .frame(maxWidth: .infinity)
     }
 
-    /// Back · Blank · Loop · Next
+    /// Back · Loop · Blank · Next — four buttons of the same size, evenly spread.
     private var controls: some View {
-        HStack(spacing: 8) {
-            Button { model.go(to: model.index - 1) } label: {
-                Image(systemName: "chevron.left").font(.title.weight(.semibold))
-                    .frame(maxWidth: .infinity, minHeight: 64)
-                    .foregroundStyle(Theme.muted)
-                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.border))
-            }
-            .disabled(model.index == 0).opacity(model.index == 0 ? 0.35 : 1)
-            .accessibilityLabel("Back")
-            smallToggle(model.blank ? "Show" : "Blank", model.blank ? "eye" : "eye.slash", on: model.blank) { model.toggleBlank() }
-            smallToggle("Loop", "repeat", on: model.looping) { model.setLoop(!model.looping) }
-            Button { model.go(to: model.index + 1) } label: {
-                Image(systemName: "chevron.right").font(.largeTitle.weight(.semibold))
-                    .frame(maxWidth: .infinity, minHeight: 64)
-                    .foregroundStyle(Theme.accentLight)
-                    .background(Theme.accent.opacity(0.25), in: RoundedRectangle(cornerRadius: 14))
-                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.accent))
-            }
-            .disabled(model.index >= model.slides.count - 1).opacity(model.index >= model.slides.count - 1 ? 0.35 : 1)
-            .accessibilityLabel("Next")
-            .layoutPriority(1)
+        HStack(spacing: 10) {
+            barButton("Back", "chevron.left", style: .plain) { model.go(to: model.index - 1) }
+                .disabled(model.index == 0).opacity(model.index == 0 ? 0.35 : 1)
+            barButton("Loop", "repeat", style: model.looping ? .on : .plain) { model.setLoop(!model.looping) }
+            barButton(model.blank ? "Show" : "Blank", model.blank ? "eye" : "eye.slash", style: model.blank ? .on : .plain) { model.toggleBlank() }
+            barButton("Next", "chevron.right", style: .accent) { model.go(to: model.index + 1) }
+                .disabled(model.index >= model.slides.count - 1).opacity(model.index >= model.slides.count - 1 ? 0.35 : 1)
         }
         .buttonStyle(.plain)
         .padding(12)
@@ -501,18 +616,25 @@ struct RemoteView: View {
         .overlay(alignment: .top) { Theme.border.frame(height: 1) }
     }
 
-    private func smallToggle(_ title: String, _ icon: String, on: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 2) {
-                Image(systemName: icon).font(.title3)
-                Text(title).font(.caption2.weight(.semibold))
+    private enum BarStyle { case plain, on, accent }
+
+    private func barButton(_ title: String, _ icon: String, style: BarStyle, action: @escaping () -> Void) -> some View {
+        let fg: Color = style == .accent ? Theme.accentLight : style == .on ? .white : Theme.muted
+        let stroke: Color = style == .accent ? Theme.accent : style == .on ? .white : Theme.border
+        let fill: Color = style == .accent ? Theme.accent.opacity(0.25) : style == .on ? Color.white.opacity(0.12) : .clear
+        return Button(action: action) {
+            VStack(spacing: 4) {
+                Image(systemName: icon).font(.title2.weight(.semibold))
+                Text(title).font(.caption.weight(.semibold))
             }
-            .frame(width: 60, height: 64)
-            .foregroundStyle(on ? .white : Theme.muted)
-            .background(on ? Color.white.opacity(0.1) : .clear, in: RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(on ? .white : Theme.border))
+            .frame(maxWidth: .infinity, minHeight: 64)
+            .foregroundStyle(fg)
+            .background(fill, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(stroke))
+            .contentShape(Rectangle())
         }
-        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(style == .on ? .isSelected : [])
     }
 
     private func icon(_ type: String) -> String {
