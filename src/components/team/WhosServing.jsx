@@ -183,22 +183,22 @@ export default function WhosServing({ members, setMembers, positions }) {
           ) : (
             <>
               <div className={expanded ? 'flex-1 min-h-0 overflow-auto' : 'overflow-x-auto'}>
-                <table className="border-collapse text-xs w-max min-w-full">
+                <table className="border-collapse text-[13px] w-max min-w-full">
                   <thead>
                     <tr>
-                      <th className="sticky left-0 z-10 bg-card w-24 sm:w-28 min-w-[6rem] sm:min-w-[7rem] p-2 text-left font-normal text-muted align-top border-r border-border/70 border-b border-border/50">
+                      <th className="sticky left-0 z-10 bg-card w-28 sm:w-32 min-w-[7rem] sm:min-w-[8rem] p-2 text-left font-normal text-muted align-top border-r border-border/70 border-b border-border/50">
                         {columns.length} set{columns.length === 1 ? '' : 's'}
                       </th>
                       {columns.map(s => (
-                        <th key={s.id} scope="col" className={`min-w-[8.5rem] sm:min-w-[10.5rem] max-w-[10.5rem] p-0 align-top font-normal text-left border-r border-border/30 border-b border-border/50 ${isPast(s) ? 'opacity-60' : ''} ${s.id === schedSet?.id ? 'bg-accent/15' : isNext(s) ? 'bg-accent/[0.07]' : ''}`}>
+                        <th key={s.id} scope="col" className={`min-w-[9.5rem] sm:min-w-[11.75rem] max-w-[11.75rem] p-0 align-top font-normal text-left border-r border-border/30 border-b border-border/50 ${isPast(s) ? 'opacity-60' : ''} ${s.id === schedSet?.id ? 'bg-accent/15' : isNext(s) ? 'bg-accent/[0.07]' : ''}`}>
                           <button onClick={() => pickColumn(s)} title="Select this set (Assign works on it)" aria-label={`Select ${s.name}`} aria-pressed={s.id === schedSet?.id}
                             className={`block w-full text-left p-2 hover:bg-white/5 ${isNext(s) ? 'border-t-2 border-accent-light' : 'border-t-2 border-transparent'}`}>
                             <span className="flex items-center gap-1 min-w-0">
-                              {isNext(s) && <span className="shrink-0 text-[8px] font-bold px-1 rounded border border-accent-light/60 text-accent-light">NEXT</span>}
-                              {!isNext(s) && isPast(s) && columns.indexOf(s) === 0 && <span className="shrink-0 text-[8px] font-bold px-1 rounded border border-border text-muted">LAST</span>}
+                              {isNext(s) && <span className="shrink-0 text-[9px] font-bold px-1 rounded border border-accent-light/60 text-accent-light">NEXT</span>}
+                              {!isNext(s) && isPast(s) && columns.indexOf(s) === 0 && <span className="shrink-0 text-[9px] font-bold px-1 rounded border border-border text-muted">LAST</span>}
                               <span className="font-semibold text-primary truncate">{s.name}</span>
                             </span>
-                            <span className="block text-[10px] text-muted truncate">{whenLabel(s)}</span>
+                            <span className="block text-[11px] text-muted truncate">{whenLabel(s)}</span>
                           </button>
                         </th>
                       ))}
@@ -206,7 +206,7 @@ export default function WhosServing({ members, setMembers, positions }) {
                   </thead>
                   <tbody>
                     <tr>
-                      <th colSpan={columns.length + 1} className={`sticky left-0 text-left px-2 py-1 text-[10px] font-semibold uppercase tracking-widest text-muted ${cellBand}`}>Songs</th>
+                      <th colSpan={columns.length + 1} className={`sticky left-0 text-left px-2 py-1 text-[11px] font-semibold uppercase tracking-widest text-muted ${cellBand}`}>Songs</th>
                     </tr>
                     <tr>
                       <td className="sticky left-0 z-10 bg-card border-r border-border/70 border-b border-border/40" />
@@ -232,7 +232,7 @@ export default function WhosServing({ members, setMembers, positions }) {
                   </tbody>
                 </table>
               </div>
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2 text-[11px] text-muted border-t border-border/50">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2 text-xs text-muted border-t border-border/50">
                 {LEGEND.map(([k, t]) => <span key={k} className="flex items-center gap-1.5"><span className={`w-[7px] h-[7px] rounded-full ${DOT[k]}`} />{t}</span>)}
                 <span className="ml-auto text-[#6f6f6f]">Click a set to select it · click its songs to edit it · drag a person onto another set to add them</span>
               </div>
@@ -288,11 +288,11 @@ function GroupRows({ group, columns, people, memById, cellBand, isPast, isNext, 
   return (
     <>
       <tr>
-        <th colSpan={columns.length + 1} className={`sticky left-0 text-left px-2 py-1 text-[10px] font-semibold uppercase tracking-widest text-muted ${cellBand}`}>{group.label}</th>
+        <th colSpan={columns.length + 1} className={`sticky left-0 text-left px-2 py-1 text-[11px] font-semibold uppercase tracking-widest text-muted ${cellBand}`}>{group.label}</th>
       </tr>
       {group.positions.map(p => (
         <tr key={p.id}>
-          <th scope="row" className="sticky left-0 z-10 bg-card text-left font-medium p-2 align-top border-r border-border/70 border-b border-border/40 truncate max-w-[7rem]">{p.name}</th>
+          <th scope="row" className="sticky left-0 z-10 bg-card text-left font-medium p-2 align-top border-r border-border/70 border-b border-border/40 truncate max-w-[8rem]">{p.name}</th>
           {columns.map(s => {
             const list = people(p, s)
             return (
@@ -303,7 +303,7 @@ function GroupRows({ group, columns, people, memById, cellBand, isPast, isNext, 
                 {list.length === 0 ? <span className="text-[#6f6f6f]">—</span> : list.map(a => (
                   <span key={a.id} draggable onDragStart={e => { e.dataTransfer.setData(DRAG_TYPE, JSON.stringify({ memberId: a.member_id, positionId: p.id, fromSet: s.id })); e.dataTransfer.effectAllowed = 'copy' }}
                     className="flex items-center gap-1.5 min-w-0 leading-5 cursor-grab active:cursor-grabbing" title={`${memById[a.member_id].name}: ${a.status || 'draft'}. Drag onto another set to add them there.`}>
-                    <span className={`w-[7px] h-[7px] rounded-full shrink-0 ${DOT[a.status] || DOT.draft}`} />
+                    <span className={`w-2 h-2 rounded-full shrink-0 ${DOT[a.status] || DOT.draft}`} />
                     <span className="truncate">{memById[a.member_id].name}</span>
                   </span>
                 ))}

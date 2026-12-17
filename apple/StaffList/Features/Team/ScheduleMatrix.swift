@@ -42,9 +42,9 @@ struct ScheduleMatrix: View {
     @State private var dropTarget: String?
     @State private var note: String?
 
-    private var columnWidth: CGFloat { sizeClass == .regular ? 168 : 136 }
-    private var labelWidth: CGFloat { sizeClass == .regular ? 108 : 84 }
-    private let line: CGFloat = 19
+    private var columnWidth: CGFloat { sizeClass == .regular ? 188 : 152 }
+    private var labelWidth: CGFloat { sizeClass == .regular ? 120 : 94 }
+    private let line: CGFloat = 21
     private let today = ServiceSet.dayFormatter.string(from: .now)
 
     // MARK: Rows
@@ -114,8 +114,8 @@ struct ScheduleMatrix: View {
 
     private func height(_ row: Row) -> CGFloat {
         switch row {
-        case .header: return 50
-        case .songsTitle, .section: return 24
+        case .header: return 56
+        case .songsTitle, .section: return 26
         case .songs:
             let most = sets.map { songs[$0.id]?.count ?? 0 }.max() ?? 0
             return CGFloat(max(most, 1)) * line + 10
@@ -274,7 +274,7 @@ struct ScheduleMatrix: View {
         switch row {
         case .header:
             Text("\(sets.count) set\(sets.count == 1 ? "" : "s")")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(.secondary)
                 .padding(8)
         case .songsTitle:
             bandTitle("Songs")
@@ -283,7 +283,7 @@ struct ScheduleMatrix: View {
         case .section(let s):
             bandTitle(s.label)
         case .position(let p):
-            Text(p.name).font(.caption.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8)
+            Text(p.name).font(.footnote.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8)
                 .padding(.horizontal, 8).padding(.top, 6)
         }
     }
@@ -295,7 +295,7 @@ struct ScheduleMatrix: View {
 
     private func bandTitle(_ text: String) -> some View {
         Text(text.uppercased())
-            .font(.system(size: 10, weight: .semibold)).tracking(1)
+            .font(.system(size: 11, weight: .semibold)).tracking(1)
             .foregroundStyle(.secondary)
             .padding(.horizontal, 8).padding(.top, 6)
     }
@@ -309,9 +309,9 @@ struct ScheduleMatrix: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
                     if isNext(s) { tag("NEXT", Theme.accentLight) } else if isPast(s) { tag("LAST", .secondary) }
-                    Text(s.name).font(.caption.weight(.semibold)).lineLimit(1)
+                    Text(s.name).font(.footnote.weight(.semibold)).lineLimit(1)
                 }
-                Text(when(s)).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                Text(when(s)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             .padding(8)
             .overlay(alignment: .top) {
@@ -333,7 +333,7 @@ struct ScheduleMatrix: View {
                     .frame(height: line)
                 }
             }
-            .font(.caption)
+            .font(.footnote)
             .padding(.horizontal, 8).padding(.top, 5)
         case .position(let p):
             VStack(alignment: .leading, spacing: 0) {
@@ -343,7 +343,7 @@ struct ScheduleMatrix: View {
                 }
                 ForEach(list) { a in
                     HStack(spacing: 5) {
-                        Circle().fill(statusColor(a.status)).frame(width: 7, height: 7)
+                        Circle().fill(statusColor(a.status)).frame(width: 8, height: 8)
                         Text(members[a.memberId]?.name ?? "").lineLimit(1)
                     }
                     .frame(height: line)
@@ -352,13 +352,13 @@ struct ScheduleMatrix: View {
                     .accessibilityLabel("\(p.name): \(members[a.memberId]?.name ?? ""), \(a.statusLabel)")
                 }
             }
-            .font(.caption)
+            .font(.footnote)
             .padding(.horizontal, 8).padding(.top, 5)
         }
     }
 
     private func tag(_ text: String, _ color: Color) -> some View {
-        Text(text).font(.system(size: 8, weight: .bold))
+        Text(text).font(.system(size: 9, weight: .bold))
             .padding(.horizontal, 3).padding(.vertical, 1)
             .foregroundStyle(color)
             .overlay(RoundedRectangle(cornerRadius: 3).stroke(color.opacity(0.6), lineWidth: 0.5))
@@ -371,13 +371,13 @@ struct ScheduleMatrix: View {
                 HStack(spacing: 14) { dots; Spacer(); hint }
                 VStack(alignment: .leading, spacing: 4) { dots; hint }
             }
-            .font(.caption2).foregroundStyle(.secondary)
+            .font(.caption).foregroundStyle(.secondary)
         }
         private var dots: some View {
             HStack(spacing: 12) {
                 ForEach(["accepted", "invited", "declined", "draft"], id: \.self) { key in
                     HStack(spacing: 4) {
-                        Circle().fill(StatusPill.color(key)).frame(width: 7, height: 7)
+                        Circle().fill(StatusPill.color(key)).frame(width: 8, height: 8)
                         Text(StatusPill.label(key))
                     }
                 }
