@@ -296,32 +296,39 @@ struct StageScreen: View {
 /// display, or as chosen in Settings → Appearance → Text Size.
 struct MacTextSize: ViewModifier {
     @AppStorage("macTextSize") private var choice = "auto"
+    /// The window's width: on Automatic the text grows as the window moves to a bigger display.
+    @State private var width: CGFloat = 0
 
     @ViewBuilder
     func body(content: Content) -> some View {
         if MacDisplays.isMac {
-            content.dynamicTypeSize(Self.size(for: choice))
+            content
+                .dynamicTypeSize(Self.size(for: choice, windowWidth: width))
+                .background(GeometryReader { g in
+                    Color.clear
+                        .onAppear { width = g.size.width }
+                        .onChange(of: g.size.width) { _, w in width = w }
+                })
         } else {
             content
         }
     }
 
-    struct Option: Identifiable { let id: String; let name: String }
     static let options: [Option] = [
         Option(id: "auto", name: "Automatic"), Option(id: "standard", name: "Standard"), Option(id: "large", name: "Large"),
         Option(id: "larger", name: "Larger"), Option(id: "largest", name: "Largest"),
     ]
 
-    static func size(for choice: String) -> DynamicTypeSize {
+    static func size(for choice: String, windowWidth: CGFloat = 0) -> DynamicTypeSize {
         switch choice {
         case "standard": return .large
         case "large": return .xLarge
         case "larger": return .xxLarge
         case "largest": return .xxxLarge
         default:
-            // Bigger displays sit farther away: larger text.
-            let width = MacDisplays.mainSize.width
-            return width >= 2000 ? .xxxLarge : width >= 1600 ? .xxLarge : .xLarge
+            // Bigger windows (a large monitor or a TV) sit farther away: larger text.
+            let width = windowWidth > 0 ? windowWidth : MacDisplays.mainSize.width
+            return width >= 2400 ? .xxxLarge : width >= 1800 ? .xxLarge : .xLarge
         }
     }
 }
@@ -333,14 +340,27 @@ struct MacTextSize: ViewModifier {
 struct MacCentered: ViewModifier {
     let maxWidth: CGFloat
     var grouped = true
+    @State private var width: CGFloat = 0
+
+    /// The column grows with the window: the base width (like the website) on a laptop-sized
+    /// window, and proportionally wider on a big monitor or TV, so the margins stay modest.
+    private var column: CGFloat {
+        guard width > 0 else { return maxWidth }
+        return min(width - 32, max(maxWidth, maxWidth * width / 1400))
+    }
 
     @ViewBuilder
     func body(content: Content) -> some View {
         if MacDisplays.isMac {
             content
-                .frame(maxWidth: maxWidth)
+                .frame(maxWidth: column)
                 .frame(maxWidth: .infinity)
                 .background(grouped ? Color(uiColor: .systemGroupedBackground) : Color(uiColor: .systemBackground))
+                .background(GeometryReader { g in
+                    Color.clear
+                        .onAppear { width = g.size.width }
+                        .onChange(of: g.size.width) { _, w in width = w }
+                })
         } else {
             content
         }
