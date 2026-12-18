@@ -1,3 +1,4 @@
+import { splitSlide, songBreaks } from './lineBreaks.js'
 import { translationForSlides, slideTranslationText } from './translationLines.js'
 import { arrangedSlides } from './arrangement.js'
 import { stripRepeat } from './repeat.js'
@@ -107,8 +108,9 @@ export function buildPresentationSlides(setItems, songs) {
       const slides = (song.slides?.length ? arrangedSlides(song, item.content?.arrangement) : null)
         || formatLyrics(song.raw_lyrics, song.lines_per_slide || 2)
       const subs = translationForSlides(slides, slideTranslationText(song.metadata), song.raw_lyrics)
+      const { breaks, auto } = songBreaks(song.metadata)
       slides.forEach((slide, si) => {
-        all.push({
+        all.push(splitSlide({
           type: 'song',
           itemId: item.id,
           itemTitle: song.title,
@@ -116,7 +118,7 @@ export function buildPresentationSlides(setItems, songs) {
           ...(subs[si]?.some(Boolean) ? { subs: subs[si] } : {}),
           label: slide.label,
           sectionLabel: slide.sectionLabel || slide.label || null,
-        })
+        }, breaks, auto))   // long lines show as two rows (lineBreaks.js)
       })
     } else if (item.type === 'announcement') {
       for (const slide of (item.content.slides || [])) {

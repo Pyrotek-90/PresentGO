@@ -11,6 +11,7 @@ import { parseChordPro, looksLikeChordPro } from '../../lib/chordpro'
 import ArrangementBuilder from './ArrangementBuilder'
 import { looksNonEnglish, guessLanguage } from '../../lib/language'
 import { translationForSlides } from '../../lib/translationLines'
+import { breakFor, isLong, lineKey, slideTextSize, SMALL_TEXT } from '../../lib/lineBreaks'
 import { REVIEW_CHECKS, newReview, reviewHints } from '../../lib/songReview'
 import { THEMES, OCCASIONS, LANGUAGES, DEFAULT_LIBRARY_LANGUAGE, songThemes, songOccasions } from '../../lib/songTags'
 import {
@@ -396,6 +397,79 @@ function ChordProImport({ onImport, hasExisting }) {
 }
 
 // ─── Main editor ──────────────────────────────────────────────────────────────
+// Step 2: a lyric line, read-only, with its slide split. Click it to choose where it splits.
+function LineWithBreak({ line, breaks, auto, editing, onEdit, onChoose }) {
+  const { at, source } = breakFor(line, breaks, auto)
+  const words = line.trim().split(/\s+/).filter(Boolean)
+  const long = isLong(line)
+  if (!line.trim()) return <p className="text-sm text-muted italic py-0.5">—</p>
+  if (editing) {
+    return (
+      <div className="rounded-lg border border-accent/50 bg-accent/5 px-2 py-1.5 my-1 space-y-1.5">
+        <p className="text-[11px] text-muted">Click the gap where this line should split on the slide:</p>
+        <p className="text-sm text-[#f5f5f5] leading-7">
+          {words.map((w, i) => (
+            <span key={i}>
+              {i > 0 && (
+                <button onClick={() => onChoose(i)} aria-label={`Split before "${w}"`}
+                  className={`mx-0.5 px-1 rounded font-bold ${at === i ? 'bg-accent text-white' : 'text-accent-light/60 hover:bg-accent/30 hover:text-white'}`}>/</button>
+              )}
+              {w}
+            </span>
+          ))}
+        </p>
+        <div className="flex flex-wrap gap-1.5">
+          <button onClick={() => onChoose('none')} className={`h-7 px-2.5 rounded-full border text-xs ${source === 'none' ? 'border-accent bg-accent/20 text-accent-light' : 'border-border text-muted hover:text-[#f5f5f5]'}`}>Keep on one line</button>
+          {source === 'manual' || source === 'none'
+            ? <button onClick={() => onChoose(undefined)} className="h-7 px-2.5 rounded-full border border-border text-xs text-muted hover:text-[#f5f5f5]">Automatic</button>
+            : null}
+          <button onClick={onEdit} className="h-7 px-2.5 rounded-full text-xs text-muted hover:text-[#f5f5f5]">Done</button>
+        </div>
+      </div>
+    )
+  }
+  return (
+    <button onClick={onEdit} title={long ? 'Choose where this line splits on the slide' : 'Short line — it stays on one row'}
+      className="w-full text-left text-sm py-0.5 text-[#f5f5f5] rounded hover:bg-white/5 flex items-baseline gap-2">
+      <span className="flex-1 min-w-0">
+        {at ? <>{words.slice(0, at).join(' ')} <span className="text-accent-light font-bold">/</span> {words.slice(at).join(' ')}</> : line}
+      </span>
+      {source === 'manual' && <span className="text-[9px] uppercase tracking-wide text-accent-light shrink-0">Your split</span>}
+      {source === 'none' && <span className="text-[9px] uppercase tracking-wide text-muted shrink-0">One line</span>}
+    </button>
+  )
+}
+
+// Step 2: the slide as it will look (rows after splitting), with a text-size check.
+function SlideMini({ lines, subs, breaks, auto }) {
+  const rows = []
+  let subRows = 0
+  lines.forEach((l, i) => {
+    const { at } = breakFor(l, breaks, auto)
+    const w = l.trim().split(/\s+/)
+    const parts = at ? [w.slice(0, at).join(' '), w.slice(at).join(' ')] : [l]
+    parts.forEach((p, j) => rows.push({ text: p, sub: j === parts.length - 1 ? subs?.[i] : null }))
+    if (subs?.[i]) subRows++
+  })
+  const size = slideTextSize(rows.map(r => r.text).filter(Boolean), subRows)
+  const small = size !== null && size < SMALL_TEXT
+  return (
+    <div className="hidden sm:flex w-44 shrink-0 flex-col gap-1 px-2 py-2 border-l border-border/40">
+      <div className="aspect-video rounded bg-black border border-border/60 flex flex-col items-center justify-center px-1.5 overflow-hidden" style={{ containerType: 'inline-size' }}>
+        {rows.map((r, i) => (
+          <div key={i} className="text-center leading-tight">
+            <p className="text-white font-bold whitespace-nowrap" style={{ fontSize: `${Math.max(4, (size || 60) / 1920 * 100)}cqw` }}>{r.text}</p>
+            {r.sub && <p className="text-gray-400 font-semibold whitespace-nowrap" style={{ fontSize: `${Math.max(3, (size || 60) * 0.55 / 1920 * 100)}cqw` }}>[{r.sub}]</p>}
+          </div>
+        ))}
+      </div>
+      {size !== null && (
+        <span className={`text-[10px] ${small ? 'text-amber-300' : 'text-muted'}`}>{small ? 'Small text' : size >= 90 ? 'Large text' : 'Good size'}</span>
+      )}
+    </div>
+  )
+}
+
 export default function SongEditor({ libraryLanguages = [], song, onClose, onSaved, onDelete }) {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const { user } = useAuth()
@@ -454,6 +528,15 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
   const lyricsLanguage = language || guessedLanguage || (lyricsForeign ? 'Original' : 'Lyrics')
   // Which translation goes under each lyric line on the slides ('' = none).
   const [slideTranslation, setSlideTranslation] = useState(song?.metadata?.slide_translation || '')
+  // Long lines on slides (lineBreaks.js): where each splits into two rows, and whether to split automatically.
+  const [lineBreaks, setLineBreaks] = useState(song?.metadata?.line_breaks || {})
+  const [autoBreaks, setAutoBreaks] = useState(song?.metadata?.auto_line_breaks !== false)
+  const [breakEditing, setBreakEditing] = useState(null)   // line key whose split is being chosen
+  const setBreak = (line, value) => setLineBreaks(b => {
+    const next = { ...b }
+    if (value === undefined) delete next[lineKey(line)]; else next[lineKey(line)] = value
+    return next
+  })
   const detectTried = useRef(false)
   useEffect(() => {
     if (!pro || language || detectTried.current || !translations.length || !rawLyrics.trim() || guessedLanguage) return
@@ -856,6 +939,8 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
         translations: translations.filter(t => t.text?.trim()),
         language: language || guessedLanguage || 'English',
         slide_translation: translations.some(t => t.title === slideTranslation && t.text?.trim()) ? slideTranslation : '',
+        line_breaks: lineBreaks,
+        auto_line_breaks: autoBreaks,
         key: songKey,
         chord_chart: rawLyrics.trim() ? reconcileChart(rawLyrics, chordChart) : chordChart,
         bpm,
@@ -1058,6 +1143,20 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
           </div>
         )}
 
+        {/* Long lines: split onto two rows on the slide (the lyrics themselves don't change) */}
+        <div className="rounded-xl border border-border bg-card px-3 py-2.5 space-y-1.5">
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-sm font-medium">Long lines</p>
+            <label className="flex items-center gap-2 text-xs text-muted cursor-pointer">
+              <input type="checkbox" checked={autoBreaks} onChange={e => setAutoBreaks(e.target.checked)} className="accent-[#0e7490]" />
+              Split long lines automatically
+            </label>
+          </div>
+          <p className="text-[11px] text-muted leading-snug">
+            A long line shows as two rows on the slide so the text stays large. <span className="text-accent-light">/</span> marks the split — click the line to move it to where the singers breathe, or keep it on one line. The lyrics and chord chart don't change; to change the words, go back to <strong>Lyrics</strong>.
+          </p>
+        </div>
+
         {/* One card per section */}
         {sectionOrder.map(label => {
           const secSlides = sectionsMap[label] || []
@@ -1114,60 +1213,20 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
                     <div className="flex-1 px-3 py-2 space-y-0.5">
                       {slide.lines.map((line, li) => (
                         <div key={li}>
-                        <div className="flex items-center gap-1 group/line">
-                          <input
-                            id={`line-${label}-${si}-${li}`}
-                            className="flex-1 bg-transparent border-b border-transparent hover:border-border focus:border-accent focus:outline-none text-sm py-0.5 text-[#f5f5f5] min-w-0"
-                            value={line}
-                            onChange={e => updateSecLine(label, si, li, e.target.value)}
-                            onKeyDown={e => {
-                              if (e.key === 'Enter') {
-                                e.preventDefault()
-                                const newLines = [...slide.lines]
-                                newLines.splice(li + 1, 0, '')
-                                const newMap = {
-                                  ...sectionsMap,
-                                  [label]: sectionsMap[label].map((s, idx) => idx === si ? { ...s, lines: newLines } : s),
-                                }
-                                applySections(label, newMap)
-                                setTimeout(() => document.getElementById(`line-${label}-${si}-${li + 1}`)?.focus(), 0)
-                              }
-                            }}
-                          />
-                          <button
-                            onClick={() => {
-                              const newLines = slide.lines.filter((_, idx) => idx !== li)
-                              if (newLines.length === 0) { removeSecSlide(label, si); return }
-                              const newMap = {
-                                ...sectionsMap,
-                                [label]: sectionsMap[label].map((s, idx) => idx === si ? { ...s, lines: newLines } : s),
-                              }
-                              applySections(label, newMap)
-                            }}
-                            className="opacity-0 group-hover/line:opacity-100 p-0.5 rounded hover:bg-red-700/30 text-muted hover:text-red-400 shrink-0 transition-opacity">
-                            <X size={9} />
-                          </button>
-                        </div>
+                        <LineWithBreak line={line} breaks={lineBreaks} auto={autoBreaks}
+                          editing={breakEditing === lineKey(line)}
+                          onEdit={() => setBreakEditing(k => (k === lineKey(line) ? null : lineKey(line)))}
+                          onChoose={v => { setBreak(line, v); setBreakEditing(null) }} />
                         {secSubs[si]?.[li] && <p className="text-xs italic text-muted pb-1 leading-snug">{secSubs[si][li]}</p>}
                         </div>
                       ))}
                     </div>
+                    <SlideMini lines={slide.lines} subs={secSubs[si]} breaks={lineBreaks} auto={autoBreaks} />
                   </div>
                 ))}
               </div>
 
-              {/* Add slide */}
-              <button
-                onClick={() => {
-                  const newMap = {
-                    ...sectionsMap,
-                    [label]: [...sectionsMap[label], { lines: [''], label: null }],
-                  }
-                  applySections(label, newMap)
-                }}
-                className="w-full flex items-center justify-center gap-1.5 py-2 text-xs text-muted hover:text-accent-light hover:bg-accent/5 transition-colors border-t border-border/50">
-                <Plus size={11} /> Add slide to {label}
-              </button>
+
             </div>
           )
         })}
@@ -1194,7 +1253,7 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
           canReset={fromLyrics.length > 0 && !same}
           onReset={() => setOrder(fromLyrics.map(label => ({ id: crypto.randomUUID(), label })))}
         />
-        <p className="text-xs text-muted text-center">Drag <span className="inline-block align-middle">⋮⋮</span> to reorder · go back to <strong>Slides</strong> to edit the words on each slide</p>
+        <p className="text-xs text-muted text-center">Drag <span className="inline-block align-middle">⋮⋮</span> to reorder · change the words in <strong>Lyrics</strong></p>
       </div>
     )
   }
@@ -1572,7 +1631,7 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
   }
 
   // Unsaved-changes guard: closing with edits asks to Save or Discard instead of losing them.
-  const snapshot = JSON.stringify([title, artist, ccliNumber, rawLyrics, chordChart, songKey, bpm, themes, occasions, rotation, transposedKeys, keyNotes, preferredKey, youtubeUrl, linesPerSlide, translations, language, slideTranslation])
+  const snapshot = JSON.stringify([title, artist, ccliNumber, rawLyrics, chordChart, songKey, bpm, themes, occasions, rotation, transposedKeys, keyNotes, preferredKey, youtubeUrl, linesPerSlide, translations, language, slideTranslation, lineBreaks, autoBreaks])
   const initialSnapshot = useRef(null)
   if (initialSnapshot.current === null) initialSnapshot.current = snapshot
   const dirty = snapshot !== initialSnapshot.current
