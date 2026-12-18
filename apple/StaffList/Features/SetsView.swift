@@ -349,7 +349,7 @@ struct SetDetailView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     enum SheetKind: String, Identifiable {
-        case addSong, announcement, details, media
+        case addSong, announcement, details, media, customSlide
         var id: String { rawValue }
     }
 
@@ -387,7 +387,11 @@ struct SetDetailView: View {
             }
         }
         .sheet(item: $mediaEditing) { item in
+            if item.content["custom_slide"] != nil {
+                CustomSlideSheet(churchID: set.churchId, existing: item.content) { content in await updateContent(content, on: item) }
+            } else {
             MediaItemSheet(item: item, onSave: { await updateContent($0, on: item) }, onRemove: { await removeItem(item) })
+            }
         }
         .sheet(item: $arranging) { item in
             if let id = item.songId, let song = songs[id] {
@@ -456,6 +460,8 @@ struct SetDetailView: View {
             }, onDeleted: { dismiss() })
         case .media:
             MediaLibraryView(onPick: { media in Task { await add(type: "media", content: media.setItemContent) } })
+        case .customSlide:
+            CustomSlideSheet(churchID: set.churchId) { content in await add(type: "media", content: content) }
         }
     }
 
@@ -599,8 +605,9 @@ struct SetDetailView: View {
     private var addMenu: some View {
         Menu {
             Button("Add Song", systemImage: "music.note") { sheet = .addSong }
-            Button("Add Welcome", systemImage: "hand.wave") { Task { await addWelcome() } }
-            Button("Add Announcement", systemImage: "megaphone") { sheet = .announcement }
+            Button("Custom Slide", systemImage: "sparkles.rectangle.stack") {
+                if session.team(for: set)?.isPaid ?? false { sheet = .customSlide } else { error = "Custom Slides are part of Pro. Upgrade your team at stafflist.app → Settings → Subscription Plans." }
+            }
             Button("Add Media", systemImage: "photo.on.rectangle") { sheet = .media }
             if session.team(for: set)?.isPaid ?? false {
                 Button("Add Worship Leader Notes", systemImage: "text.quote") { Task { await addNotes() } }

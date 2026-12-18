@@ -34,6 +34,9 @@ const ROUTES = {
   'translate-lyrics': { load: () => import('./_handlers/translate-lyrics.js') },
   'worship-note':     { load: () => import('./_handlers/worship-note.js') },
   'youtube-search':   { load: () => import('./_handlers/youtube-search.js') },
+  'custom-slide/draft':  { load: () => import('./_handlers/custom-slide.js'), action: 'draft', auth: true },
+  'custom-slide/render': { load: () => import('./_handlers/custom-slide.js'), action: 'render', auth: true },
+  'custom-slide/save':   { load: () => import('./_handlers/custom-slide.js'), action: 'save', auth: true },
 
   // Team, email, exports
   'send-invites':      { load: () => import('./_handlers/send-invites.js') },

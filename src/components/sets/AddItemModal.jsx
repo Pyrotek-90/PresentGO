@@ -4,9 +4,10 @@ import { useAuth } from '../../contexts/AuthContext'
 import { useChurch } from '../../contexts/ChurchContext'
 import { useUpgrade, locked } from '../../contexts/UpgradeContext'
 import { aiFetch } from '../../lib/ai'
-import { X, Music, Star, Megaphone, Search, Plus, FolderOpen, Monitor, Image, Folder, Upload, Loader2, Trash2, Filter, NotebookPen, Check } from 'lucide-react'
+import { X, Music, Star, Megaphone, Search, Plus, FolderOpen, Monitor, Sparkles, Image, Folder, Upload, Loader2, Trash2, Filter, NotebookPen, Check } from 'lucide-react'
 import { filesToSlideImages } from '../../lib/importSlides'
 import ContentPicker from './ContentPicker'
+import CustomSlideDesigner from './CustomSlideDesigner'
 import TitleSlide from '../TitleSlide'
 import TitleSlideToolbar from '../TitleSlideToolbar'
 import SongEditor from '../songs/SongEditor'
@@ -15,7 +16,7 @@ import { songLanguage, songThemes, songOccasions, THEMES, DEFAULT_LIBRARY_LANGUA
 // Text slides and the separate Presentation tab were retired: slides come from the Content Library
 // (PDFs and images). Existing text / presentation items in sets can still be edited.
 const ITEM_TYPES = [
-  { id: 'welcome',      label: 'Title Slide',   icon: Star },
+  { id: 'custom',       label: 'Custom Slide',  icon: Sparkles },
   { id: 'content',      label: 'Content',       icon: FolderOpen },
   { id: 'song',         label: 'Song',          icon: Music },
   { id: 'note',         label: 'Worship Leader Note', short: 'Leader Note', icon: NotebookPen },
@@ -33,7 +34,7 @@ export default function AddItemModal({ onClose, onAdd, onAddNotes, setSongs: set
   const { user } = useAuth()
   const { scope } = useChurch()
   const { pro, requirePro } = useUpgrade()   // AI Worship Leader Notes are Pro
-  const [type, setType] = useState(item ? (item.type === 'media' ? (item.content?.files || item.content?.media_id || item.content?.media_category !== 'presentation' ? 'content' : 'announcement') : item.type) : 'welcome')
+  const [type, setType] = useState(item ? (item.type === 'media' && item.content?.custom_slide ? 'custom' : item.type === 'media' ? (item.content?.files || item.content?.media_id || item.content?.media_category !== 'presentation' ? 'content' : 'announcement') : item.type) : 'custom')
   const [songs, setSongs] = useState([])
   const [query, setQuery] = useState('')
   const [showNewSong, setShowNewSong] = useState(false)
@@ -509,6 +510,13 @@ export default function AddItemModal({ onClose, onAdd, onAddNotes, setSongs: set
               </button>
               <button onClick={handleAddAnnouncement} className="btn-primary w-full">{editing ? 'Save Changes' : 'Add Announcement'}</button>
             </div>
+          )}
+
+          {/* Custom Slide (Pro): AI-designed title / announcement / event / scripture / info slide */}
+          {type === 'custom' && (
+            <CustomSlideDesigner scope={scope} item={editing && item?.type === 'media' ? item : null}
+              onLocked={() => requirePro('Custom Slides')}
+              onAdd={content => { onAdd({ type: 'media', content }); onClose() }} />
           )}
 
           {/* Content: pick one or more Content Library files (or a whole folder) as one Program item */}
