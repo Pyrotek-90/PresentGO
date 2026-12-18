@@ -66,6 +66,11 @@ final class PresentationModel {
         return g.range.compactMap { i in slides[i].label.map { ($0, i) } }
     }
 
+    /// The labelled sections (V1, C, B…) of any item.
+    func sections(of g: Group) -> [(label: String, index: Int)] {
+        g.range.compactMap { i in slides[i].label.map { ($0, i) } }
+    }
+
     private func buildGroups() {
         var out: [Group] = []
         var start = 0

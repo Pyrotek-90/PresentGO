@@ -116,13 +116,20 @@ struct PresenterView: View {
     private var controller: some View {
         VStack(spacing: 0) {
             header
-            VStack(spacing: 0) {
-                if !previewsCollapsed { topRow.transition(.opacity.combined(with: .move(edge: .top))) }
-                controlRow
+            if isPhone {
+                // iPhone: like the phone remote — the program up top, the open item's structure,
+                // its slides below (the one on screen is outlined), and the buttons at the bottom.
+                SlideGrid(group: groupForGrid, mode: gridMode, top: AnyView(phoneTop))
+                phoneBar
+            } else {
+                VStack(spacing: 0) {
+                    if !previewsCollapsed { topRow.transition(.opacity.combined(with: .move(edge: .top))) }
+                    controlRow
+                }
+                .background(Theme.panel)
+                .overlay(alignment: .bottom) { Theme.border.frame(height: 1) }
+                SlideGrid(group: groupForGrid, mode: gridMode)
             }
-            .background(Theme.panel)
-            .overlay(alignment: .bottom) { Theme.border.frame(height: 1) }
-            SlideGrid(group: groupForGrid, mode: gridMode)
         }
         .background(GeometryReader { g in
             Color.clear
@@ -244,6 +251,8 @@ struct PresenterView: View {
     private var topHeight: CGFloat { min(max(190, windowHeight * 0.28), 380) }
     /// The Now Showing / Up Next row can be folded away for more room for the slides.
     @AppStorage("presenterPreviewsCollapsed") private var previewsCollapsed = false
+    @AppStorage("presenterProgramOpen") private var programOpen = true
+    private var isPhone: Bool { UIDevice.current.userInterfaceIdiom == .phone }
 
     private var upNextTitle: String {
         guard let next = model.next else { return "Up Next" }
@@ -427,21 +436,8 @@ struct PresenterView: View {
         .accessibilityLabel(label)
     }
 
-    /// "Verse 1" → "V1", "Chorus" → "C", "Bridge" → "B", "Pre-Chorus" → "PC" — as on the web.
-    static func abbreviate(_ label: String) -> String {
-        let l = label.trimmingCharacters(in: .whitespaces)
-        let lower = l.lowercased()
-        if lower.hasPrefix("verse") { return "V" + l.dropFirst(5).trimmingCharacters(in: .whitespaces) }
-        switch lower {
-        case "chorus": return "C"
-        case "bridge": return "B"
-        case "pre-chorus", "prechorus": return "PC"
-        case "tag": return "T"
-        case "outro": return "Out"
-        case "intro": return "In"
-        default: return l
-        }
-    }
+    /// "Verse 1" → V1, "Chorus 2" → C2, "Pre-Chorus" → PC — the same short labels everywhere.
+    static func abbreviate(_ label: String) -> String { SongViewer.abbreviate(label) }
 
     // MARK: - Loading and ending
 
@@ -471,6 +467,8 @@ struct PresenterView: View {
 private struct SlideGrid: View {
     let group: PresentationModel.Group?
     let mode: String
+    /// Shown above the slides, scrolling with them (the iPhone's program and song structure).
+    var top: AnyView? = nil
     private var model = PresentationModel.shared
     @Environment(\.horizontalSizeClass) private var sizeClass
     // Text view sizes follow the app's text size (larger on a Mac display).
@@ -481,14 +479,16 @@ private struct SlideGrid: View {
     /// (the slide tiles already scale with their width).
     private var mk: CGFloat { MacDisplays.isMac ? 2.0 : 1 }
 
-    init(group: PresentationModel.Group?, mode: String) {
+    init(group: PresentationModel.Group?, mode: String, top: AnyView? = nil) {
         self.group = group
         self.mode = mode
+        self.top = top
     }
 
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
+                if let top { top.padding(.horizontal, 16).padding(.top, 12) }
                 if let group {
                     LazyVGrid(columns: columns, spacing: 10) {
                         ForEach(Array(group.range), id: \.self) { i in
@@ -518,7 +518,9 @@ private struct SlideGrid: View {
     @State private var gridWidth: CGFloat = 0
     private var columns: [GridItem] {
         let w = gridWidth
-        let count = mode == "text" ? (w >= 1280 ? 4 : w >= 768 ? 3 : 2) : (w >= 1280 ? 5 : w >= 768 ? 4 : 3)
+        let phone = UIDevice.current.userInterfaceIdiom == .phone && w < 600
+        let count = phone ? (mode == "text" ? 1 : 2)
+            : mode == "text" ? (w >= 1280 ? 4 : w >= 768 ? 3 : 2) : (w >= 1280 ? 5 : w >= 768 ? 4 : 3)
         return Array(repeating: GridItem(.flexible(), spacing: 10), count: count)
     }
 
@@ -1041,4 +1043,130 @@ private struct AnyLabelStyle: LabelStyle {
     private let make: (Configuration) -> AnyView
     init<S: LabelStyle>(_ style: S) { make = { AnyView(style.makeBody(configuration: $0)) } }
     func makeBody(configuration: Configuration) -> some View { make(configuration) }
+}
+
+// MARK: - iPhone layout (like the phone remote)
+
+extension PresenterView {
+    /// The program (tap the heading to fold it; tap an item to open its slides below), then the
+    /// open item's song structure. Opening an item doesn't change the screen — tap a section or a slide.
+    var phoneTop: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(spacing: 0) {
+                Button { withAnimation(.snappy) { programOpen.toggle() } } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "chevron.down").rotationEffect(.degrees(programOpen ? 0 : -90))
+                            .font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
+                        Text("Program").font(.subheadline.weight(.semibold))
+                        Text("\(model.groups.count)").font(.caption).foregroundStyle(Theme.muted)
+                        Spacer()
+                        if !programOpen, let g = groupForGrid {
+                            Text(g.title).font(.subheadline).foregroundStyle(Theme.accentLight).lineLimit(1)
+                        }
+                    }
+                    .padding(.horizontal, 12).padding(.vertical, 11)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                if programOpen {
+                    ForEach(Array(model.groups.enumerated()), id: \.offset) { n, g in
+                        let live = model.currentGroup?.id == g.id
+                        let open = groupForGrid?.id == g.id
+                        Theme.border.frame(height: 1)
+                        Button { selectedGroupID = g.id } label: {
+                            HStack(spacing: 12) {
+                                Text("\(n + 1)").font(.caption).foregroundStyle(Theme.muted).frame(width: 18)
+                                Image(systemName: Self.itemIcon(g.type)).foregroundStyle(live ? Theme.red : Theme.accentLight).frame(width: 20)
+                                Text(g.title).font(.body.weight(open ? .semibold : .regular)).lineLimit(1)
+                                    .foregroundStyle(open ? .white : Color(white: 0.8))
+                                Spacer(minLength: 4)
+                                if live {
+                                    Text("● \(model.index - g.firstIndex + 1)/\(g.range.count)")
+                                        .font(.caption).foregroundStyle(Theme.red).monospacedDigit()
+                                }
+                            }
+                            .padding(.horizontal, 12).padding(.vertical, 12)
+                            .background(open ? Theme.accent.opacity(0.18) : .clear)
+                            .overlay(alignment: .leading) { if open { Theme.accentLight.frame(width: 3) } }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(open ? .isSelected : [])
+                    }
+                }
+            }
+            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border))
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+
+            if let g = groupForGrid {
+                HStack {
+                    Text(g.title).font(.headline).lineLimit(1)
+                    Spacer()
+                    if g.id != model.currentGroup?.id {
+                        Text("Not on screen").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+                    }
+                    HStack(spacing: 0) {
+                        modeButton("tiles", "square.grid.2x2", "Tile view")
+                        modeButton("text", "text.alignleft", "Text view")
+                    }
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.border))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                }
+                if g.type == "song" {
+                    let secs = model.sections(of: g)
+                    if !secs.isEmpty {
+                        let live: Int? = g.id == model.currentGroup?.id ? secs.last(where: { $0.index <= model.index })?.index : nil
+                        FlowChips(items: secs.map { ($0.index, Self.abbreviate($0.label)) }, active: live) { model.go(to: $0) }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Back · Loop · Blank · Next — the same size, evenly spread (as on the remote).
+    var phoneBar: some View {
+        HStack(spacing: 10) {
+            phoneButton("Back", "chevron.left", style: 0) { model.previousSlide() }
+                .disabled(model.index == 0).opacity(model.index == 0 ? 0.35 : 1)
+            phoneButton("Loop", "repeat", style: model.looping ? 1 : 0) { model.looping.toggle() }
+            phoneButton(model.blank ? "Show" : "Blank", model.blank ? "eye" : "eye.slash", style: model.blank ? 1 : 0) { model.toggleBlank() }
+            phoneButton("Next", "chevron.right", style: 2) { model.nextSlide() }
+                .disabled(model.index >= model.slides.count - 1).opacity(model.index >= model.slides.count - 1 ? 0.35 : 1)
+        }
+        .buttonStyle(.plain)
+        .padding(12)
+        .background(Theme.panel)
+        .overlay(alignment: .top) { Theme.border.frame(height: 1) }
+    }
+
+    /// style: 0 plain, 1 on, 2 accent.
+    private func phoneButton(_ title: String, _ icon: String, style: Int, action: @escaping () -> Void) -> some View {
+        let fg: Color = style == 2 ? Theme.accentLight : style == 1 ? .white : Theme.muted
+        let stroke: Color = style == 2 ? Theme.accent : style == 1 ? .white : Theme.border
+        let fill: Color = style == 2 ? Theme.accent.opacity(0.25) : style == 1 ? Color.white.opacity(0.12) : .clear
+        return Button(action: action) {
+            VStack(spacing: 4) {
+                Image(systemName: icon).font(.title2.weight(.semibold))
+                Text(title).font(.caption.weight(.semibold))
+            }
+            .frame(maxWidth: .infinity, minHeight: 60)
+            .foregroundStyle(fg)
+            .background(fill, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(stroke))
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel(title)
+    }
+
+    static func itemIcon(_ type: String) -> String {
+        switch type {
+        case "song": return "music.note"
+        case "welcome": return "star"
+        case "announcement": return "megaphone"
+        case "media", "image", "pdf": return "photo"
+        case "blank": return "square"
+        default: return "rectangle"
+        }
+    }
 }

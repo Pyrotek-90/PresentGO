@@ -1,3 +1,4 @@
+import { abbreviateLabel } from '../components/songs/SongViewer'
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
@@ -445,18 +446,8 @@ function ControllerInner() {
     return result
   }, [slides])
 
-  // Abbreviate section labels: "Verse 1" → "V1", "Chorus" → "C", "Bridge" → "B", etc.
-  const abbreviate = (label) => {
-    if (!label) return label
-    return label
-      .replace(/^verse\s*/i, 'V')
-      .replace(/^chorus$/i, 'C')
-      .replace(/^bridge$/i, 'B')
-      .replace(/^pre-?chorus$/i, 'PC')
-      .replace(/^tag$/i, 'T')
-      .replace(/^outro$/i, 'Out')
-      .replace(/^intro$/i, 'In')
-  }
+  // Short section labels, the same everywhere: Verse 1 → V1, Chorus 2 → C2, Pre-Chorus → PC.
+  const abbreviate = (label) => (label ? abbreviateLabel(label) : label)
 
   // The group containing the current slide
   const currentGroup = useMemo(

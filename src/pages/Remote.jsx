@@ -1,3 +1,4 @@
+import { abbreviateLabel } from '../components/songs/SongViewer'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ChevronLeft, ChevronRight, ChevronDown, EyeOff, Eye, X, Radio, Repeat, ListTree, GalleryHorizontal } from 'lucide-react'
@@ -309,7 +310,4 @@ function SlideCard({ slide, live = false, small = false, dim = false }) {
   )
 }
 
-const abbreviate = label => label
-  .replace(/^verse\s*/i, 'V').replace(/^chorus$/i, 'C').replace(/^chorus\s*(\d+)$/i, 'C$1')
-  .replace(/^bridge$/i, 'B').replace(/^pre-?chorus$/i, 'PC').replace(/^tag$/i, 'T')
-  .replace(/^outro$/i, 'Out').replace(/^intro$/i, 'In')
+const abbreviate = label => (label ? abbreviateLabel(label) : label)

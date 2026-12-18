@@ -650,7 +650,7 @@ struct RemoteView: View {
 }
 
 /// Section chips that wrap onto more lines (V1 C V2 C B C).
-private struct FlowChips: View {
+struct FlowChips: View {
     let items: [(Int, String)]
     let active: Int?
     var onTap: (Int) -> Void
@@ -673,7 +673,7 @@ private struct FlowChips: View {
 }
 
 /// A simple left-to-right layout that wraps to the next line.
-private struct WrapLayout: Layout {
+struct WrapLayout: Layout {
     var spacing: CGFloat = 6
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
