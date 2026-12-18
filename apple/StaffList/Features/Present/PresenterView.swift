@@ -479,7 +479,7 @@ private struct SlideGrid: View {
     @ScaledMetric(relativeTo: .caption2) private var labelSize: CGFloat = 10
     /// The Mac draws iPad layouts at 77%, so the text view's lyrics are scaled back up there
     /// (the slide tiles already scale with their width).
-    private var mk: CGFloat { MacDisplays.isMac ? 1.3 : 1 }
+    private var mk: CGFloat { MacDisplays.isMac ? 1.6 : 1 }
 
     init(group: PresentationModel.Group?, mode: String) {
         self.group = group
