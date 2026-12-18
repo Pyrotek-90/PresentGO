@@ -68,6 +68,9 @@ struct SongMetadata: Codable, Hashable, Sendable {
     var sectionLines: [String: Int]?
     /// Imported songs: Needs Review until the leader marks them ready (src/lib/songReview.js).
     var review: SongReview?
+    /// Long lines on slides (Models/LineBreaks.swift): where each splits, and automatic splitting on/off.
+    var lineBreaks: [String: LineBreakChoice]?
+    var autoLineBreaks: Bool?
 
     enum CodingKeys: String, CodingKey {
         case key, bpm, author, copyright, translations, language, themes, occasions, rotation, review
@@ -79,6 +82,8 @@ struct SongMetadata: Codable, Hashable, Sendable {
         case preferredKey = "preferred_key"
         case transposedKeys = "transposed_keys"
         case youtubeURL = "youtube_url"
+        case lineBreaks = "line_breaks"
+        case autoLineBreaks = "auto_line_breaks"
     }
 
     /// Reads each field on its own, so one unexpected value never hides the whole song.
@@ -101,6 +106,8 @@ struct SongMetadata: Codable, Hashable, Sendable {
         keyNotes = try? c.decodeIfPresent([String: String].self, forKey: .keyNotes)
         sectionLines = try? c.decodeIfPresent([String: Int].self, forKey: .sectionLines)
         review = try? c.decodeIfPresent(SongReview.self, forKey: .review)
+        lineBreaks = try? c.decodeIfPresent([String: LineBreakChoice].self, forKey: .lineBreaks)
+        autoLineBreaks = try? c.decodeIfPresent(Bool.self, forKey: .autoLineBreaks)
         if let list = try? c.decodeIfPresent([String].self, forKey: .themes) {
             themes = list
         } else if let text = try? c.decodeIfPresent(String.self, forKey: .themes) {

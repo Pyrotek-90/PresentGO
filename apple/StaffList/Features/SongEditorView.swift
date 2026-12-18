@@ -37,6 +37,9 @@ struct SongEditorView: View {
     @State private var translations: [Translation]
     @State private var translationsTouched = false
     @State private var slideTranslation: String
+    /// Long lines on slides: where each splits into two rows, and automatic splitting on/off.
+    @State private var lineChoices: [String: LineBreakChoice]
+    @State private var autoBreaks: Bool
     // Step 3
     @State private var order: [String]
     @State private var orderTouched = false
@@ -88,6 +91,8 @@ struct SongEditorView: View {
         _sectionLines = State(initialValue: song?.metadata?.sectionLines ?? [:])
         _translations = State(initialValue: m?.translations ?? [])
         _slideTranslation = State(initialValue: m?.slideTranslation ?? "")
+        _lineChoices = State(initialValue: m?.lineBreaks ?? [:])
+        _autoBreaks = State(initialValue: m?.autoLineBreaks ?? true)
         _order = State(initialValue: slideSequence(song?.slides))
         _chart = State(initialValue: m?.chordChart ?? "")
         _key = State(initialValue: MusicKeys.normalise(m?.key))
@@ -388,6 +393,14 @@ struct SongEditorView: View {
                     Text("Shown smaller, under each lyric line.")
                 }
             }
+            // Long lines show as two rows on the slide so the text stays large (the words don't change).
+            Section {
+                Toggle("Split long lines automatically", isOn: $autoBreaks)
+            } header: {
+                Text("Long lines")
+            } footer: {
+                Text("A long line shows as two rows on the slide. The / marks the split; under each section, choose where a line splits (where the singers breathe) or keep it on one line. The lyrics and chord chart don't change; change the words in Lyrics.")
+            }
             // One group per section, each with its own lines per slide (like the web's Slides step).
             if preview.isEmpty {
                 Section { Text("Add lyrics to see the slides.").foregroundStyle(.secondary) }
@@ -396,13 +409,24 @@ struct SongEditorView: View {
                 Section {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 180), spacing: 10)], spacing: 10) {
                         ForEach(Array(g.slides.enumerated()), id: \.offset) { si, sl in
-                            SlideView(slide: PresentSlide(type: "song", itemId: nil, itemTitle: nil, lines: sl.lines, subs: subs(for: g.label, index: si),
-                                                          label: nil, sectionLabel: nil, title: nil, subtitle: nil, image: nil),
-                                      fit: previewFit)
-                                .clipShape(RoundedRectangle(cornerRadius: 8))
+                            let shown = LineBreaks.split(lines: sl.lines, subs: subs(for: g.label, index: si), choices: lineChoices, auto: autoBreaks)
+                            VStack(alignment: .leading, spacing: 4) {
+                                SlideView(slide: PresentSlide(type: "song", itemId: nil, itemTitle: nil, lines: shown.lines, subs: shown.subs,
+                                                              label: nil, sectionLabel: nil, title: nil, subtitle: nil, image: nil),
+                                          fit: previewFit)
+                                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                                if Self.smallText(shown.lines, subRows: shown.subs?.compactMap { $0 }.count ?? 0) {
+                                    Label("Small text", systemImage: "textformat.size.smaller")
+                                        .font(.caption2).foregroundStyle(.orange)
+                                }
+                            }
                         }
                     }
                     .padding(.vertical, 6)
+                    // The section's long lines: where each splits on the slide.
+                    ForEach(longLines(in: g.slides), id: \.self) { line in
+                        lineBreakRow(line)
+                    }
                 } header: {
                     HStack(spacing: 8) {
                         Text(g.label)
@@ -465,9 +489,70 @@ struct SongEditorView: View {
 
     private var previewFit: SlideFit {
         let all = previewSubs
-        return SlideFit(preview.enumerated().map { i, sl in PresentSlide(type: "song", itemId: nil, itemTitle: nil, lines: sl.lines,
-                                           subs: all.indices.contains(i) ? all[i].map { Optional($0) } : nil,
-                                           label: nil, sectionLabel: nil, title: nil, subtitle: nil, image: nil) })
+        return SlideFit(preview.enumerated().map { i, sl in
+            let shown = LineBreaks.split(lines: sl.lines, subs: all.indices.contains(i) ? all[i].map { Optional($0) } : nil,
+                                         choices: lineChoices, auto: autoBreaks)
+            return PresentSlide(type: "song", itemId: nil, itemTitle: nil, lines: shown.lines, subs: shown.subs,
+                                label: nil, sectionLabel: nil, title: nil, subtitle: nil, image: nil)
+        })
+    }
+
+    /// The long lines in a section (and any with a choice), each once.
+    private func longLines(in slides: [Slide]) -> [String] {
+        var seen = Set<String>()
+        return slides.flatMap(\.lines).filter { line in
+            let k = LineBreaks.key(line)
+            guard LineBreaks.isLong(line) || lineChoices[k] != nil, !seen.contains(k) else { return false }
+            seen.insert(k)
+            return true
+        }
+    }
+
+    /// One long line: shown with its split (/); the menu moves the split, keeps it whole, or goes back to automatic.
+    private func lineBreakRow(_ line: String) -> some View {
+        let w = LineBreaks.words(line)
+        let b = LineBreaks.breakFor(line, choices: lineChoices, auto: autoBreaks)
+        let k = LineBreaks.key(line)
+        return Menu {
+            Section("Split this line on the slide") {
+                ForEach(1..<max(w.count, 2), id: \.self) { i in
+                    Button {
+                        lineChoices[k] = .after(i)
+                    } label: {
+                        if b.at == i { Label("\(w[max(0, i - 2)..<i].joined(separator: " ")) / \(w[i..<min(w.count, i + 2)].joined(separator: " "))", systemImage: "checkmark") }
+                        else { Text("\(w[max(0, i - 2)..<i].joined(separator: " ")) / \(w[i..<min(w.count, i + 2)].joined(separator: " "))") }
+                    }
+                }
+            }
+            Button("Keep on One Line", systemImage: b.source == .whole ? "checkmark" : "arrow.left.and.right") { lineChoices[k] = .keepWhole }
+            if lineChoices[k] != nil {
+                Button("Automatic", systemImage: "wand.and.stars") { lineChoices[k] = nil }
+            }
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: "text.line.first.and.arrowtriangle.forward").foregroundStyle(Theme.accentLight)
+                Group {
+                    if let at = b.at {
+                        Text(w[0..<at].joined(separator: " ")) + Text("  /  ").foregroundColor(Theme.accentLight).bold() + Text(w[at...].joined(separator: " "))
+                    } else {
+                        Text(line)
+                    }
+                }
+                .font(.subheadline).foregroundStyle(.primary).multilineTextAlignment(.leading)
+                Spacer(minLength: 6)
+                Text(b.source == .manual ? "Your split" : b.source == .whole ? "One line" : b.source == .auto ? "Auto" : "")
+                    .font(.caption2.weight(.semibold)).foregroundStyle(b.source == .manual ? Theme.accentLight : .secondary)
+            }
+        }
+        .accessibilityHint("Choose where this line splits on the slide")
+    }
+
+    /// A rough check for small slide text (the same estimate as the web's Step 2).
+    static func smallText(_ rows: [String], subRows: Int) -> Bool {
+        guard let longest = rows.map(\.count).max(), longest > 0 else { return false }
+        let byWidth = 1700 / (0.55 * Double(longest))
+        let byHeight = 860 / (Double(rows.count) * 1.3 + Double(subRows) * 0.75)
+        return min(byWidth, byHeight, 120) < 60
     }
 
     /// The preview's slides by section: a section starts at a slide with a label.
@@ -845,6 +930,15 @@ struct SongEditorView: View {
         var lines: JSONObject = [:]
         for (k, v) in sectionLines where present.contains(k) && v != linesPerSlide { lines[k] = .integer(v) }
         m["section_lines"] = .object(lines)
+        var breaks: JSONObject = [:]
+        for (k, v) in lineChoices {
+            switch v {
+            case .after(let n): breaks[k] = .integer(n)
+            case .keepWhole: breaks[k] = .string("none")
+            }
+        }
+        m["line_breaks"] = .object(breaks)
+        m["auto_line_breaks"] = .bool(autoBreaks)
         m["themes"] = .array(themes.sorted().map { AnyJSON.string($0) })
         m["occasions"] = .array(occasions.sorted().map { AnyJSON.string($0) })
         m["rotation"] = .bool(rotation)
