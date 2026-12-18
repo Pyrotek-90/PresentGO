@@ -477,6 +477,9 @@ private struct SlideGrid: View {
     @ScaledMetric(relativeTo: .body) private var lyricSize: CGFloat = 15
     @ScaledMetric(relativeTo: .footnote) private var subSize: CGFloat = 12
     @ScaledMetric(relativeTo: .caption2) private var labelSize: CGFloat = 10
+    /// The Mac draws iPad layouts at 77%, so the text view's lyrics are scaled back up there
+    /// (the slide tiles already scale with their width).
+    private var mk: CGFloat { MacDisplays.isMac ? 1.3 : 1 }
 
     init(group: PresentationModel.Group?, mode: String) {
         self.group = group
@@ -554,10 +557,10 @@ private struct SlideGrid: View {
     private func textCard(_ slide: PresentSlide, _ i: Int, _ live: Bool) -> some View {
         VStack(spacing: 6) {
             HStack {
-                Text((slide.label ?? " ").uppercased()).font(.system(size: labelSize, weight: .semibold)).tracking(0.8)
+                Text((slide.label ?? " ").uppercased()).font(.system(size: labelSize * mk, weight: .semibold)).tracking(0.8)
                     .foregroundStyle(live ? Theme.red : Color(white: 0.45))
                 Spacer()
-                Text("\(i + 1)").font(.system(size: labelSize)).foregroundStyle(Color(white: 0.35))
+                Text("\(i + 1)").font(.system(size: labelSize * mk)).foregroundStyle(Color(white: 0.35))
             }
             if let image = slide.image, let url = URL(string: image) {
                 AsyncImage(url: url) { $0.resizable().scaledToFit() } placeholder: { Color.black }
@@ -565,18 +568,18 @@ private struct SlideGrid: View {
                     .background(Color.black, in: RoundedRectangle(cornerRadius: 4))
             } else if slide.type == "welcome" {
                 VStack(spacing: 2) {
-                    Text(slide.title ?? "").font(.system(size: lyricSize, weight: .bold))
-                    if let s = slide.subtitle { Text(s).font(.system(size: subSize + 2, weight: .semibold)).foregroundStyle(Color(white: 0.62)) }
+                    Text(slide.title ?? "").font(.system(size: lyricSize * mk, weight: .bold))
+                    if let s = slide.subtitle { Text(s).font(.system(size: (subSize + 2) * mk, weight: .semibold)).foregroundStyle(Color(white: 0.62)) }
                 }
             } else if slide.lines.isEmpty {
-                Text("Blank").font(.system(size: subSize + 2).italic()).foregroundStyle(Color(white: 0.4))
+                Text("Blank").font(.system(size: (subSize + 2) * mk).italic()).foregroundStyle(Color(white: 0.4))
             } else {
                 VStack(spacing: 4) {
                     ForEach(Array(slide.lines.enumerated()), id: \.offset) { n, line in
                         VStack(spacing: 1) {
-                            Text(line).font(.system(size: lyricSize, weight: .bold))
+                            Text(line).font(.system(size: lyricSize * mk, weight: .bold))
                             if let sub = slide.subs?[safe: n] ?? nil, !sub.isEmpty {
-                                Text("[\(sub)]").font(.system(size: subSize, weight: .semibold)).foregroundStyle(Color(white: 0.62))
+                                Text("[\(sub)]").font(.system(size: subSize * mk, weight: .semibold)).foregroundStyle(Color(white: 0.62))
                             }
                         }
                     }
