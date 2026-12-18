@@ -10,7 +10,7 @@ import Foundation
 /// `auto_line_breaks`. Presented slides are split by the server, so this file is for the Slides
 /// step's preview and choices.
 enum LineBreaks {
-    static let longLine = 30
+    static let longLine = 38
     private static let minWords = 4
     private static let join: Set<String> = ["and", "but", "or", "nor", "for", "so", "yet", "to", "in", "on", "with", "that",
                                             "who", "when", "where", "while", "till", "until", "as", "from", "through", "like",

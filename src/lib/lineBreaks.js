@@ -16,7 +16,7 @@
 
 import { stripRepeat } from './repeat.js'
 
-export const LONG_LINE = 30          // characters; shorter lines always stay on one row
+export const LONG_LINE = 38          // characters; shorter lines always stay on one row
 const MIN_WORDS = 4
 const JOIN = new Set(['and', 'but', 'or', 'nor', 'for', 'so', 'yet', 'to', 'in', 'on', 'with', 'that', 'who', 'when', 'where', 'while', 'till', 'until', 'as', 'from', 'through', 'like', 'because', 'if'])
 
