@@ -225,7 +225,7 @@ final class WebSignIn: NSObject, ASWebAuthenticationPresentationContextProviding
         let box = WebSignIn()
         current = box
         defer { current = nil }
-        return try await withCheckedThrowingContinuation { cont in
+        return try await withCheckedThrowingContinuation { (cont: CheckedContinuation<URL, Error>) in
             let s = ASWebAuthenticationSession(url: url, callbackURLScheme: scheme) { callback, error in
                 if let callback { cont.resume(returning: callback) } else { cont.resume(throwing: error ?? URLError(.cancelled)) }
             }
