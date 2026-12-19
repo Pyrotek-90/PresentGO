@@ -232,7 +232,7 @@ final class WebSignIn: NSObject, ASWebAuthenticationPresentationContextProviding
             s.presentationContextProvider = box
             s.prefersEphemeralWebBrowserSession = false
             box.session = s
-            if !s.start() { cont.resume(throwing: URLError(.cannotOpenURL)) }
+            if !s.start() { cont.resume(throwing: URLError(.unsupportedURL)) }
         }
     }
 
