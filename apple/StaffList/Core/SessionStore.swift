@@ -137,18 +137,29 @@ final class SessionStore {
 
     // MARK: - Google
 
-    /// Signs in with Google through Supabase in Apple's secure sign-in sheet
-    /// (ASWebAuthenticationSession), using the same Google setup as the web app.
-    /// Supabase must list stafflist://login-callback under Auth → URL Configuration.
+    /// Signs in with Google in Apple's secure sign-in sheet (ASWebAuthenticationSession).
+    /// Google returns to https://stafflist.app (the web app's own, always-allowed address); the
+    /// small page we start from (public/app-signin.html) marks the tab as the app's, so the website
+    /// hands the sign-in code back to the app (stafflist://login-callback) instead of signing itself
+    /// in. That works the same on iPhone, iPad and the Mac (where the sign-in may open in the Mac's
+    /// default browser).
     func signInWithGoogle() async {
         errorMessage = nil
         do {
-            try await supabase.auth.signInWithOAuth(
+            let authorize = try supabase.auth.getOAuthSignInURL(
                 provider: .google,
-                redirectTo: AppConfig.authCallbackURL,
-                queryParams: [(name: "prompt", value: "select_account")],
-                configure: { session in session.prefersEphemeralWebBrowserSession = false }
+                redirectTo: URL(string: "https://stafflist.app")!,
+                queryParams: [(name: "prompt", value: "select_account")]
             )
+            var start = URLComponents(string: "https://stafflist.app/app-signin.html")!
+            start.queryItems = [URLQueryItem(name: "to", value: authorize.absoluteString)]
+            let callback = try await WebSignIn.run(start.url!, scheme: "stafflist")
+            if let q = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems,
+               let message = q.first(where: { $0.name == "error_description" })?.value ?? q.first(where: { $0.name == "error" })?.value {
+                errorMessage = "Google sign-in didn't finish. \(message)"
+                return
+            }
+            try await supabase.auth.session(from: callback)
         } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
             return
         } catch {
@@ -201,5 +212,34 @@ final class SessionStore {
 
     private static func sha256(_ input: String) -> String {
         SHA256.hash(data: Data(input.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+}
+
+/// Runs one web sign-in in Apple's sign-in sheet and returns the stafflist:// address it ends on.
+@MainActor
+final class WebSignIn: NSObject, ASWebAuthenticationPresentationContextProviding {
+    private static var current: WebSignIn?
+    private var session: ASWebAuthenticationSession?
+
+    static func run(_ url: URL, scheme: String) async throws -> URL {
+        let box = WebSignIn()
+        current = box
+        defer { current = nil }
+        return try await withCheckedThrowingContinuation { cont in
+            let s = ASWebAuthenticationSession(url: url, callbackURLScheme: scheme) { callback, error in
+                if let callback { cont.resume(returning: callback) } else { cont.resume(throwing: error ?? URLError(.cancelled)) }
+            }
+            s.presentationContextProvider = box
+            s.prefersEphemeralWebBrowserSession = false
+            box.session = s
+            if !s.start() { cont.resume(throwing: URLError(.cannotOpenURL)) }
+        }
+    }
+
+    nonisolated func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        MainActor.assumeIsolated {
+            let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+            return windows.first(where: \.isKeyWindow) ?? windows.first ?? ASPresentationAnchor()
+        }
     }
 }

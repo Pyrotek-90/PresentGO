@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Signing in to StaffList…</title>
+<style>body{background:#111;color:#bbb;font:15px -apple-system,system-ui,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0}</style>
+</head>
+<body>
+<p>Opening Google sign-in…</p>
+<script>
+  // The StaffList app (iPhone, iPad, Mac) starts Google sign-in here. We remember, for this tab
+  // only, that the app asked, then go to Supabase/Google. When Google sends the browser back to
+  // stafflist.app, index.html sees the mark and hands the sign-in code to the app
+  // (stafflist://login-callback) instead of signing in the website.
+  var to = new URLSearchParams(location.search).get('to') || ''
+  if (to.indexOf('https://hrdapcfcyrewafbthlxu.supabase.co/auth/v1/authorize?') === 0) {
+    try { sessionStorage.setItem('stafflist.appSignIn', String(Date.now())) } catch (e) {}
+    location.replace(to)
+  } else {
+    document.querySelector('p').textContent = 'This sign-in link is not valid. Close this window and try again from the StaffList app.'
+  }
+</script>
+</body>
+</html>

@@ -2,6 +2,22 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <script>
+      // Google sign-in started by the StaffList app (see public/app-signin.html): send the code
+      // back to the app instead of signing in the website.
+      (function () {
+        try {
+          var t = Number(sessionStorage.getItem('stafflist.appSignIn') || 0)
+          if (!t) return
+          var q = new URLSearchParams(location.search)
+          if (!q.has('code') && !q.has('error') && location.hash.indexOf('error') < 0) return
+          sessionStorage.removeItem('stafflist.appSignIn')
+          if (Date.now() - t > 15 * 60 * 1000) return
+          document.documentElement.style.background = '#111'
+          location.replace('stafflist://login-callback' + location.search + location.hash)
+        } catch (e) {}
+      })()
+    </script>
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
