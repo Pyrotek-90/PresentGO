@@ -79,6 +79,11 @@ enum OfflineStore {
     static func saveAll(team: UUID) async {
         guard enabled else { return }
         await saveLibrary(team: team)
+        // The Sets list itself, as the Sets tab shows it, so it opens offline.
+        if let all: [ServiceSet] = try? await supabase.from("sets").select(ServiceSet.columns)
+            .eq("church_id", value: team).order("service_date", ascending: false).limit(200).execute().value {
+            save(all, as: setsKey(team))
+        }
         let today = ServiceSet.dayFormatter.string(from: .now)
         if let sets: [ServiceSet] = try? await supabase.from("sets").select(ServiceSet.columns)
             .eq("church_id", value: team).gte("service_date", value: today)

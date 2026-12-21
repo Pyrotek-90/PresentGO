@@ -224,6 +224,7 @@ struct SettingsView: View {
     private func setOffline(_ on: Bool) {
         offlineEnabled = on
         if on {
+            session.cacheTeams()
             guard let team = session.currentTeam else { return }
             offlineSaving = true
             Task {

@@ -101,15 +101,34 @@ final class SessionStore {
         do {
             _ = try? await supabase.rpc("join_my_teams").execute()
             teams = try await supabase.rpc("my_churches").execute().value
-            if let id = user?.id { OfflineStore.save(teams, as: OfflineStore.teamsKey(id)) }
+            cacheTeams()
         } catch {
             // No internet: use the saved list, so the saved sets and songs still open.
-            if let id = user?.id, let saved = OfflineStore.load([Team].self, from: OfflineStore.teamsKey(id)), !saved.isEmpty {
+            if let saved = savedTeams(), !saved.isEmpty {
                 teams = saved
+            } else if let id = currentTeamID {
+                // Nothing saved yet: at least the last team used, so its offline copies show.
+                teams = [Team(id: id, name: "My Team", plan: "pro", role: nil, color: nil, editor: false, workspaces: nil)]
             } else {
                 errorMessage = "Couldn't load your teams. \(error.localizedDescription)"
             }
         }
+    }
+
+    /// The team list, kept in the app's settings (not the Offline folder, so clearing or
+    /// re-saving offline copies never loses it).
+    private var teamsDefaultsKey: String? { user.map { "stafflist.teams.\($0.id.uuidString)" } }
+
+    func cacheTeams() {
+        guard let key = teamsDefaultsKey, !teams.isEmpty, let data = try? JSONEncoder().encode(teams) else { return }
+        UserDefaults.standard.set(data, forKey: key)
+    }
+
+    private func savedTeams() -> [Team]? {
+        if let key = teamsDefaultsKey, let data = UserDefaults.standard.data(forKey: key),
+           let list = try? JSONDecoder().decode([Team].self, from: data) { return list }
+        if let id = user?.id { return OfflineStore.load([Team].self, from: OfflineStore.teamsKey(id)) }
+        return nil
     }
 
     // MARK: - Email and password
