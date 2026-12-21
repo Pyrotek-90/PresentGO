@@ -43,6 +43,40 @@ enum OfflineStore {
     static func songsKey(_ team: UUID) -> String { "songs-\(team.uuidString)" }
     static func setsKey(_ team: UUID) -> String { "sets-\(team.uuidString)" }
     static func presentationKey(_ set: UUID) -> String { "present-\(set.uuidString)" }
+    static func contentsKey(_ set: UUID) -> String { "setitems-\(set.uuidString)" }
+
+    /// A set's program (its items and their songs), read straight from the database — so the set
+    /// opens offline even if its slides were never built.
+    struct SetContents: Codable { let items: [SetItem]; let songs: [Song] }
+
+    static func saveContents(_ setID: UUID, items: [SetItem], songs: [Song]) {
+        save(SetContents(items: items, songs: songs), as: contentsKey(setID))
+    }
+
+    /// The saved program of a set: the presentation copy, else the plain contents copy.
+    static func savedContents(_ setID: UUID) -> SetContents? {
+        let a = load(SetPresentation.self, from: presentationKey(setID)).map { SetContents(items: $0.items, songs: $0.songs) }
+        let b = load(SetContents.self, from: contentsKey(setID))
+        // Whichever was saved last.
+        switch (a, b) {
+        case let (a?, b?):
+            return (savedAt(contentsKey(setID)) ?? .distantPast) > (savedAt(presentationKey(setID)) ?? .distantPast) ? b : a
+        default: return a ?? b
+        }
+    }
+
+    /// Saves a set's items and songs directly from the database.
+    static func saveContents(of setID: UUID) async {
+        guard enabled,
+              let items: [SetItem] = try? await supabase.from("set_items").select(SetItem.columns)
+                .eq("set_id", value: setID).order("position").execute().value else { return }
+        let ids = Array(Set(items.compactMap(\.songId))).map(\.uuidString)
+        var songs: [Song] = []
+        if !ids.isEmpty, let found: [Song] = try? await supabase.from("songs").select(Song.columns).in("id", values: ids).execute().value {
+            songs = found
+        }
+        saveContents(setID, items: items, songs: songs)
+    }
 
     /// Loads a set's presentation from the API (and saves it), or the saved copy when offline.
     static func presentation(for setID: UUID) async throws -> (SetPresentation, offline: Bool) {
@@ -59,11 +93,20 @@ enum OfflineStore {
     }
 
     /// Saves the upcoming sets (slides, songs and charts) for offline use, quietly in the background.
-    static func prefetch(_ sets: [ServiceSet], limit: Int = 12) async {
+    static func prefetch(_ sets: [ServiceSet], limit: Int = 30) async {
         guard enabled else { return }
         for set in sets.prefix(limit) {
+            await saveContents(of: set.id)
             _ = try? await presentation(for: set.id)
         }
+    }
+
+    /// The sets worth keeping: every upcoming one, and the last two weeks' (a set just past is
+    /// often still in use, or used again).
+    static func worthKeeping(_ sets: [ServiceSet]) -> [ServiceSet] {
+        let from = ServiceSet.dayFormatter.string(from: Calendar.current.date(byAdding: .day, value: -14, to: .now) ?? .now)
+        return sets.filter { ($0.serviceDate ?? "9999") >= from }
+            .sorted { ($0.serviceDate ?? "9999") < ($1.serviceDate ?? "9999") }
     }
 
     /// Saves the whole Song Library, so it's there offline even if the Songs tab wasn't opened.
@@ -84,10 +127,10 @@ enum OfflineStore {
             .eq("church_id", value: team).order("service_date", ascending: false).limit(200).execute().value {
             save(all, as: setsKey(team))
         }
-        let today = ServiceSet.dayFormatter.string(from: .now)
+        let from = ServiceSet.dayFormatter.string(from: Calendar.current.date(byAdding: .day, value: -14, to: .now) ?? .now)
         if let sets: [ServiceSet] = try? await supabase.from("sets").select(ServiceSet.columns)
-            .eq("church_id", value: team).gte("service_date", value: today)
-            .order("service_date").limit(12).execute().value {
+            .eq("church_id", value: team).gte("service_date", value: from)
+            .order("service_date").limit(30).execute().value {
             await prefetch(sets)
         }
     }
@@ -97,6 +140,7 @@ enum OfflineStore {
     /// A set's items changed (added, removed, moved, edited) or it was opened: save it again.
     static func refreshSet(_ setID: UUID) async {
         guard enabled else { return }
+        await saveContents(of: setID)
         _ = try? await presentation(for: setID)
     }
 
@@ -110,18 +154,21 @@ enum OfflineStore {
             save(songs, as: songsKey(team))
         }
         for setID in savedSetIDs() {
-            if let p = load(SetPresentation.self, from: presentationKey(setID)), p.songs.contains(where: { $0.id == song.id }) {
-                _ = try? await presentation(for: setID)
+            if let c = savedContents(setID), c.items.contains(where: { $0.songId == song.id }) {
+                await refreshSet(setID)
             }
         }
     }
 
     private static func savedSetIDs() -> [UUID] {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
-        return names.compactMap { n in
-            guard n.hasPrefix("present-"), n.hasSuffix(".json") else { return nil }
-            return UUID(uuidString: String(n.dropFirst("present-".count).dropLast(".json".count)))
+        var ids = Set<UUID>()
+        for n in names where n.hasSuffix(".json") {
+            for prefix in ["present-", "setitems-"] where n.hasPrefix(prefix) {
+                if let id = UUID(uuidString: String(n.dropFirst(prefix.count).dropLast(".json".count))) { ids.insert(id) }
+            }
         }
+        return Array(ids)
     }
 
     // MARK: - Pictures in sets

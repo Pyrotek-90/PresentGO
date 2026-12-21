@@ -178,7 +178,7 @@ struct SetsView: View {
             offline = false
             OfflineStore.save(sets, as: OfflineStore.setsKey(team.id))
             await loadSongCounts()
-            let soon = upcoming
+            let soon = OfflineStore.worthKeeping(sets)
             let teamID = team.id
             Task.detached(priority: .background) {
                 await OfflineStore.prefetch(soon)
@@ -773,13 +773,20 @@ struct SetDetailView: View {
                 .execute()
                 .value
             await loadSongs()
+            // Keep this set's program for offline use (the slides are saved a moment later too).
+            OfflineStore.saveContents(set.id, items: items, songs: items.compactMap { $0.songId.flatMap { songs[$0] } })
         } catch {
             // Offline: use the saved copy of this set, if there is one.
-            if let saved = OfflineStore.load(SetPresentation.self, from: OfflineStore.presentationKey(set.id)) {
+            if let saved = OfflineStore.savedContents(set.id) {
                 items = saved.items
                 for s in saved.songs { songs[s.id] = s }
+                // Songs not in the saved copy: from the saved Song Library.
+                if let team = session.team(for: set), let library = OfflineStore.load([Song].self, from: OfflineStore.songsKey(team.id)) {
+                    let need = Set(items.compactMap(\.songId)).subtracting(songs.keys)
+                    for s in library where need.contains(s.id) { songs[s.id] = s }
+                }
             } else {
-                self.error = error.localizedDescription
+                self.error = "This set hasn't been saved on this device yet — open it once with internet and it'll be here offline."
             }
         }
     }
