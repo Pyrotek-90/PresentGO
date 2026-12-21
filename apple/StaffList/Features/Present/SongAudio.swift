@@ -12,6 +12,7 @@ struct SongAudioButton: View {
     @State private var audio: YouTubeAudio?
     @State private var open = false
     @State private var drag: Double?
+    @State private var seekTask: Task<Void, Never>?
 
     static func videoID(_ url: String?) -> String? {
         guard let url, let re = try? NSRegularExpression(pattern: #"(?:youtu\.be/|youtube\.com/(?:watch\?(?:.*&)?v=|embed/|shorts/|live/|v/))([\w-]{11})"#),
@@ -30,12 +31,16 @@ struct SongAudioButton: View {
             VStack(alignment: .leading, spacing: 6) {
                 Spacer(minLength: 0)
                 if let audio {
-                    // YouTube plays only through its own player, kept small beside the bar.
-                    YouTubePlayerView(webView: audio.webView)
-                        .frame(width: open ? 112 : 1, height: open ? 63 : 1)
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
-                        .opacity(open ? 1 : 0.01)
+                    // YouTube's player, kept out of sight — only its sound is used.
+                    // (Full size for YouTube, but takes no room and can't be seen or touched.)
+                    Color.clear.frame(width: 1, height: 1)
+                        .overlay(alignment: .topLeading) {
+                            YouTubePlayerView(webView: audio.webView)
+                                .frame(width: 200, height: 200)
+                                .opacity(0.01)
+                        }
                         .allowsHitTesting(false)
+                        .accessibilityHidden(true)
                 }
                 if open, let audio { bar(audio) } else { HStack { Spacer(); button(id) } }
             }
@@ -81,8 +86,18 @@ struct SongAudioButton: View {
             .buttonStyle(.plain)
             .accessibilityLabel(audio.playing ? "Pause recording" : "Play recording")
             Text(Self.clock(shown)).font(.caption.monospacedDigit()).foregroundStyle(.white.opacity(0.8)).frame(minWidth: 36, alignment: .trailing)
-            Slider(value: Binding(get: { shown }, set: { drag = $0 }), in: 0...max(1, audio.length)) { editing in
-                if !editing, let d = drag { audio.seek(d); drag = nil }
+            Slider(value: Binding(get: { shown }, set: { v in
+                drag = v
+                // Jump the music there a moment after the slider stops moving (and on release),
+                // so a tap on the track or a drag both work.
+                seekTask?.cancel()
+                seekTask = Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(200))
+                    guard !Task.isCancelled else { return }
+                    audio.seek(v); drag = nil
+                }
+            }), in: 0...max(1, audio.length)) { editing in
+                if !editing, let d = drag { seekTask?.cancel(); audio.seek(d); drag = nil }
             }
             .tint(Theme.accentLight)
             .disabled(!audio.ready)
@@ -136,7 +151,7 @@ final class YouTubeAudio {
         config.allowsInlineMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
         config.userContentController.add(relay, name: "yt")
-        webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 112, height: 63), configuration: config)
+        webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 200, height: 200), configuration: config)
         webView.isOpaque = false
         webView.backgroundColor = .black
         webView.scrollView.isScrollEnabled = false
@@ -178,11 +193,14 @@ final class YouTubeAudio {
         }
     }
 
-    func play() { webView.evaluateJavaScript("p && p.playVideo()") }
-    func pause() { webView.evaluateJavaScript("p && p.pauseVideo()") }
-    func seek(_ t: Double) { time = t; webView.evaluateJavaScript("p && p.seekTo(\(t), true)") }
+    func play() { webView.evaluateJavaScript("if (p) { p.playVideo() }; true", completionHandler: nil) }
+    func pause() { webView.evaluateJavaScript("if (p) { p.pauseVideo() }; true", completionHandler: nil) }
+    func seek(_ t: Double) {
+        time = t
+        webView.evaluateJavaScript("if (p && p.seekTo) { p.seekTo(\(t), true) }; true", completionHandler: nil)
+    }
     func stop() {
-        webView.evaluateJavaScript("p && p.stopVideo()")
+        webView.evaluateJavaScript("if (p) { p.stopVideo() }; true", completionHandler: nil)
         webView.configuration.userContentController.removeScriptMessageHandler(forName: "yt")
     }
 }

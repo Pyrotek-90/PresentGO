@@ -91,17 +91,27 @@ export default function SongAudio({ url, title }) {
     if (!p?.getPlayerState) return
     if (playing) p.pauseVideo(); else p.playVideo()
   }
-  const seek = v => { setDrag(null); setTime(v); player.current?.seekTo?.(v, true) }
+  const seekTimer = useRef(null)
+  const seek = v => {
+    clearTimeout(seekTimer.current)
+    setDrag(null); setTime(v)
+    player.current?.seekTo?.(v, true)
+  }
+  // Moving the slider jumps the music there (a moment after it stops moving, and again on release).
+  const scrub = v => {
+    setDrag(v)
+    clearTimeout(seekTimer.current)
+    seekTimer.current = setTimeout(() => seek(v), 200)
+  }
   const shown = drag ?? time
   const pct = length ? Math.min(100, (shown / length) * 100) : 0
   const stop = e => e.stopPropagation()
 
   return (
     <>
-      {/* The player itself stays in the page (small, in the bar) — YouTube plays only through it. */}
-      <div className={open ? 'absolute left-3 bottom-[3.25rem] z-20 rounded-md overflow-hidden shadow-xl border border-white/10' : 'absolute w-px h-px overflow-hidden opacity-0 pointer-events-none'}
-        style={open ? { width: 112, height: 63 } : { left: 0, bottom: 0 }} onClick={stop}>
-        <div ref={holder} style={{ width: '100%', height: '100%' }} />
+      {/* YouTube's player, kept out of sight — only its sound is used. */}
+      <div className="absolute w-px h-px overflow-hidden opacity-0 pointer-events-none" style={{ left: 0, bottom: 0 }} aria-hidden="true">
+        <div ref={holder} style={{ width: 200, height: 113 }} />
       </div>
 
       {open ? (
@@ -113,8 +123,7 @@ export default function SongAudio({ url, title }) {
           </button>
           <span className="text-xs tabular-nums text-white/80 w-10 text-right shrink-0">{clock(shown)}</span>
           <input type="range" min={0} max={Math.max(1, Math.floor(length))} step={1} value={Math.floor(shown)} disabled={!ready}
-            onChange={e => setDrag(Number(e.target.value))} onMouseUp={e => seek(Number(e.target.value))} onTouchEnd={e => seek(Number(e.target.value))}
-            onKeyUp={e => seek(Number(e.target.value))}
+            onChange={e => scrub(Number(e.target.value))} onPointerUp={e => seek(Number(e.target.value))}
             aria-label={`Position in ${title || 'the recording'}`}
             className="flex-1 min-w-0 accent-[#22d3ee] h-1 cursor-pointer" style={{ background: `linear-gradient(90deg,#22d3ee ${pct}%,rgba(255,255,255,.2) ${pct}%)` }} />
           <span className="text-xs tabular-nums text-white/50 w-10 shrink-0">{failed ? '—' : clock(length)}</span>
