@@ -313,6 +313,8 @@ struct SongViewer: View {
                         page = min(page, max(layout(index).pages.count - 1, 0))
                     }
             }
+            // The song's recording (if it has a YouTube link): a small corner button, out of the way.
+            .overlay(alignment: .bottom) { SongAudioButton(url: song.metadata?.youtubeURL, title: song.title) }
             Divider().overlay(Theme.border)
             footer
         }

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { X, Minus, Plus, Check, Maximize2, ChevronLeft, ChevronRight, List } from 'lucide-react'
 import { transposeChart, isChordLine, isBarToken, capoOptions } from '../../lib/chords'
+import SongAudio from './SongAudio'
 import { reconcileChart, lyricSections } from '../../lib/chart'
 import { getPref } from '../../lib/prefs'
 import { splitRepeat } from '../../lib/repeat'
@@ -475,6 +476,7 @@ export default function SongViewer({ song, onClose, setNav, onModeChange, startA
             ))}
           </div>
         )}
+        <SongAudio url={meta.youtube_url} title={song.title} />
       </div>
 
       {showList && setNav && (
