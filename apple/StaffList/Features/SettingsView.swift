@@ -6,6 +6,7 @@ struct SettingsView: View {
     @AppStorage("appearance") private var appearance = "dark"
     @AppStorage("macTextSize") private var macTextSize = "auto"
     @AppStorage("viewerMode") private var viewerMode = "lyrics"
+    @AppStorage("capoChords") private var capoChords = false
     @State private var exporting = false
     @State private var exportURL: URL?
     @State private var note: String?
@@ -60,6 +61,15 @@ struct SettingsView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Open songs in Chord Chart")
                                 Text("Otherwise the Song Viewer opens in Lyrics.").font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    Toggle(isOn: $capoChords) {
+                        PrefLabel(icon: "guitars") {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Capo chords")
+                                Text("For guitar players: the chord chart's Key menu also offers capo positions with easier shapes (A♭ → Capo 1, G shapes).")
+                                    .font(.caption).foregroundStyle(.secondary)
                             }
                         }
                     }
@@ -571,7 +581,7 @@ struct OfflineSettingsView: View {
                     LabeledContent("Sets", value: savedText(OfflineStore.setsKey(team.id)))
                 }
             } footer: {
-                Text("Your library and the next few upcoming sets (slides and charts) are saved on this device whenever you open them, so Present and Charts work without internet.")
+                Text("Saved on this device: the Song Library, the upcoming sets, and any set you open — with its songs, slides, charts and the pictures and PDFs used in it (not your whole Media library). Copies update when you import or save a song, step through a song with Next, or add to or change a set, so StaffList opens and presents without internet.")
             }
             Section {
                 Button(cleared ? "Cleared" : "Clear Offline Copies", role: .destructive) {

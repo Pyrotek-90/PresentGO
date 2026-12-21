@@ -25,6 +25,7 @@ function textWidthEm(text, weight = 700) {
 export function groupFit(slides) {
   let widestEm = 0, rows = 1
   for (const s of slides || []) {
+    if (s.type === 'welcome') continue   // title slides (a song's name + artist) are drawn on their own
     const lines = (s.lines || []).filter(l => l != null)
     for (const l of lines) widestEm = Math.max(widestEm, textWidthEm(l))
     for (const t of s.subs || []) widestEm = Math.max(widestEm, textWidthEm(`[${t}]`) * SUB_SCALE)

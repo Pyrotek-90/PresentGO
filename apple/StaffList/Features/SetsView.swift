@@ -405,6 +405,16 @@ struct SetDetailView: View {
         } message: { Text(error ?? "") }
         .refreshable { await load() }
         .task { await load() }
+        // Opening a set, and every add / remove / move / edit, saves it again for offline use
+        // (slides, songs and the set's pictures). A moment after the last change, so a burst of
+        // edits saves once.
+        .task(id: items) {
+            guard !items.isEmpty, OfflineStore.enabled else { return }
+            try? await Task.sleep(for: .seconds(2))
+            if Task.isCancelled { return }
+            let id = set.id
+            Task.detached(priority: .utility) { await OfflineStore.refreshSet(id) }
+        }
     }
 
     private var itemList: some View {

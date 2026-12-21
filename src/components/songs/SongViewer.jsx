@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { X, Minus, Plus, Check, Maximize2, ChevronLeft, ChevronRight, List } from 'lucide-react'
-import { transposeChart, isChordLine, isBarToken } from '../../lib/chords'
+import { transposeChart, isChordLine, isBarToken, capoOptions } from '../../lib/chords'
 import { reconcileChart, lyricSections } from '../../lib/chart'
 import { getPref } from '../../lib/prefs'
 import { splitRepeat } from '../../lib/repeat'
@@ -198,10 +198,18 @@ export default function SongViewer({ song, onClose, setNav, onModeChange, startA
     [song.slides]
   )
 
+  // Capo (Settings → Capo chords): the chart can show easier shapes to play with a capo; the song
+  // still sounds in activeKey.
+  const capoOn = getPref('capoChords', false)
+  const capoOpts = useMemo(() => (capoOn && activeKey ? capoOptions(activeKey) : []), [capoOn, activeKey])
+  const [capoPick, setCapoPick] = useState(0)
+  const capo = capoOpts.find(o => o.capo === capoPick) || null
+  const playKey = capo ? capo.shapeKey : activeKey
+
   const chart = useMemo(() => {
     if (!hasChart) return ''
-    return activeKey && activeKey !== original ? transposeChart(baseChart, original, activeKey) : baseChart
-  }, [hasChart, activeKey, original, baseChart])
+    return playKey && playKey !== original ? transposeChart(baseChart, original, playKey) : baseChart
+  }, [hasChart, playKey, original, baseChart])
 
   const chartBlocks = useMemo(() => {
     if (!chart) return []
@@ -388,7 +396,7 @@ export default function SongViewer({ song, onClose, setNav, onModeChange, startA
             </span>
           )}
           {/* From the Songs page the key can be changed (Default = the preferred key); in a set it's the set's key, shown only. */}
-          {mode === 'chords' && activeKey && (setNav || keys.length < 2 ? (
+          {mode === 'chords' && activeKey && ((setNav || keys.length < 2) && !capoOpts.length ? (
             <span className="flex items-baseline gap-1 text-sm">
               <span className="text-muted font-medium">Key</span>
               <span className="font-bold">{shortKey(activeKey)}</span>
@@ -396,9 +404,21 @@ export default function SongViewer({ song, onClose, setNav, onModeChange, startA
           ) : (
             <label className="flex items-center gap-1 text-sm">
               <span className="text-muted font-medium">Key</span>
-              <select value={activeKey} onChange={e => setActiveKey(e.target.value)} aria-label="Key"
+              <select value={capo ? `capo:${capo.capo}` : activeKey} aria-label="Key and capo"
+                onChange={e => {
+                  const v = e.target.value
+                  if (v.startsWith('capo:')) setCapoPick(Number(v.slice(5)))
+                  else { setCapoPick(0); setActiveKey(v) }
+                }}
                 className="h-8 rounded-lg border border-accent bg-accent/25 text-accent-light font-bold px-1.5 text-sm">
-                {keys.map(k => <option key={k} value={k}>{shortKey(k)}{meta.preferred_key === k ? ' · Default' : ''}</option>)}
+                <optgroup label={capoOpts.length ? 'Key' : undefined}>
+                  {(setNav || keys.length < 2 ? [activeKey] : keys).map(k => <option key={k} value={k}>{shortKey(k)}{meta.preferred_key === k ? ' · Default' : ''}{capoOpts.length ? ' · No capo' : ''}</option>)}
+                </optgroup>
+                {capoOpts.length > 0 && (
+                  <optgroup label={`Capo — sounds in ${shortKey(activeKey)}`}>
+                    {capoOpts.map(o => <option key={o.capo} value={`capo:${o.capo}`}>{shortKey(activeKey)} · Capo {o.capo} ({o.label} shapes)</option>)}
+                  </optgroup>
+                )}
               </select>
             </label>
           ))}

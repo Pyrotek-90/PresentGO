@@ -287,7 +287,7 @@ struct SongEditorView: View {
             }
             Spacer()
             if step != .details {
-                Button { step = Step(rawValue: step.rawValue + 1) ?? .details } label: {
+                Button { next() } label: {
                     Label(step.next, systemImage: "chevron.right").labelStyle(TrailingIcon())
                 }
                 .buttonStyle(.chipProminent)
@@ -400,6 +400,18 @@ struct SongEditorView: View {
                 Text("Long lines")
             } footer: {
                 Text("A long line shows as two rows on the slide. The / marks the split; under each section, choose where a line splits (where the singers breathe) or keep it on one line. The lyrics and chord chart don't change; change the words in Lyrics.")
+            }
+            // Every song opens with a title slide (name and artist), made automatically.
+            Section {
+                SlideView(slide: PresentSlide(type: "welcome", itemId: nil, itemTitle: nil, lines: [title, artist].filter { !$0.isEmpty },
+                                              subs: nil, label: nil, sectionLabel: nil,
+                                              title: title.isEmpty ? "Song title" : title, subtitle: artist, image: nil))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .frame(maxWidth: 240)
+            } header: {
+                Text("Title slide")
+            } footer: {
+                Text("Shown first when the song is presented — the song's name and artist, made automatically.")
             }
             // One group per section, each with its own lines per slide (like the web's Slides step).
             if preview.isEmpty {
@@ -888,11 +900,20 @@ struct SongEditorView: View {
 
     // MARK: - Save and delete
 
-    private func save(markReady: Bool = false) async {
+    /// Next on a song that's already in the library saves what's done so far (and the offline copy),
+    /// without closing; a new song is saved with Save Song.
+    private func next() {
+        let target = Step(rawValue: step.rawValue + 1) ?? .details
+        let done = step
+        if song != nil, canSave { Task { await save(stayOpen: true, at: done) } }
+        step = target
+    }
+
+    private func save(markReady: Bool = false, stayOpen: Bool = false, at: Step? = nil) async {
         saving = true
         defer { saving = false }
         // Saving counts as having gone through the step you're on.
-        var r = ticked(review, step: step)
+        var r = ticked(review, step: at ?? step)
         if markReady, r != nil {
             r?.status = "ready"
             r?.reviewedAt = ISO8601DateFormatter().string(from: .now)
@@ -911,7 +932,9 @@ struct SongEditorView: View {
             let reply = try await StaffListAPI.shared.post("songs/save", request, as: SongSaveReply.self)
             onSaved(reply.song)
             NotificationCenter.default.post(name: .songsChanged, object: nil)
-            dismiss()
+            let saved = reply.song, team = session.currentTeam?.id
+            Task.detached(priority: .utility) { await OfflineStore.songSaved(saved, team: team) }
+            if !stayOpen { dismiss() }
         } catch {
             self.error = error.localizedDescription
         }

@@ -109,6 +109,19 @@ export function buildPresentationSlides(setItems, songs) {
         || formatLyrics(song.raw_lyrics, song.lines_per_slide || 2)
       const subs = translationForSlides(slides, slideTranslationText(song.metadata), song.raw_lyrics)
       const { breaks, auto } = songBreaks(song.metadata)
+      // Every song opens with a title slide: its name and artist.
+      all.push({
+        type: 'welcome',
+        songTitle: true,
+        itemId: item.id,
+        itemTitle: song.title,
+        title: song.title,
+        subtitle: song.artist || '',
+        style: null,
+        lines: [song.title, song.artist].filter(Boolean),
+        label: null,
+        sectionLabel: null,
+      })
       slides.forEach((slide, si) => {
         all.push(splitSlide({
           type: 'song',

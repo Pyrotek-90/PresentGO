@@ -564,8 +564,9 @@ private struct SlideGrid: View {
                 Spacer()
                 Text("\(i + 1)").font(.system(size: labelSize * mk)).foregroundStyle(Color(white: 0.35))
             }
-            if let image = slide.image, let url = URL(string: image) {
-                AsyncImage(url: url) { $0.resizable().scaledToFit() } placeholder: { Color.black }
+            if let image = slide.image {
+                OfflineImage(url: image)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .aspectRatio(16 / 9, contentMode: .fit)
                     .background(Color.black, in: RoundedRectangle(cornerRadius: 4))
             } else if slide.type == "welcome" {

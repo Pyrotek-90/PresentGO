@@ -538,6 +538,7 @@ struct MediaFileSheet: View {
     @State private var confirmDelete = false
     @State private var saving = false
     @State private var error: String?
+    @State private var fullView: MediaFullView.Start?
 
     var body: some View {
         NavigationStack {
@@ -555,7 +556,7 @@ struct MediaFileSheet: View {
                     Text([item.pages.count > 1 ? "PDF · \(item.pages.count) slides" : "Image",
                           item.fileSize.map { MediaLibraryView.mb($0) }].compactMap { $0 }.joined(separator: " · "))
                 }
-                Section("Preview") {
+                Section {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), spacing: 8)], spacing: 8) {
                         ForEach(Array(item.pages.enumerated()), id: \.offset) { i, p in
                             AsyncImage(url: URL(string: p.url)) { img in img.resizable().scaledToFit() } placeholder: { Color.black.overlay(ProgressView()) }
@@ -565,9 +566,18 @@ struct MediaFileSheet: View {
                                 .overlay(alignment: .bottomLeading) {
                                     Text("\(i + 1)").font(.caption2).foregroundStyle(.white.opacity(0.75)).padding(4)
                                 }
+                                .overlay(alignment: .topTrailing) { FullViewBadge() }
+                                .contentShape(Rectangle())
+                                .onTapGesture { fullView = .init(index: i) }
+                                .accessibilityAddTraits(.isButton)
+                                .accessibilityHint("Opens full view")
                         }
                     }
                     .padding(.vertical, 4)
+                } header: {
+                    Text("Preview")
+                } footer: {
+                    Text("Tap a slide for full view.")
                 }
                 if let error { Section { Text(error).font(.footnote).foregroundStyle(.red) } }
                 if canEdit {
@@ -576,6 +586,9 @@ struct MediaFileSheet: View {
             }
             .navigationTitle(item.name)
             .navigationBarTitleDisplayMode(.inline)
+            .fullScreenCover(item: $fullView) { start in
+                MediaFullView(urls: item.pages.map(\.url), start: start.index, title: item.name)
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { HeaderIconButton("Cancel", systemImage: "xmark") { dismiss() } }.headerIconItem()
                 if canEdit {

@@ -1157,6 +1157,20 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
           </p>
         </div>
 
+        {/* Title slide: added automatically before the song's first slide */}
+        <div className="rounded-xl border border-border bg-card flex items-center gap-3 overflow-hidden">
+          <div className="flex-1 px-3 py-2.5 min-w-0">
+            <p className="text-sm font-medium">Title slide</p>
+            <p className="text-[11px] text-muted leading-snug">Shown first when the song is presented — the song's name and artist, made automatically.</p>
+          </div>
+          <div className="w-44 shrink-0 px-2 py-2 border-l border-border/40">
+            <div className="aspect-video rounded bg-black border border-border/60 flex flex-col items-center justify-center px-1.5 text-center overflow-hidden" style={{ containerType: 'inline-size' }}>
+              <p className="text-white font-bold leading-tight" style={{ fontSize: '9cqw' }}>{title || 'Song title'}</p>
+              {artist && <p className="text-white/70 font-semibold leading-tight mt-0.5" style={{ fontSize: '5cqw' }}>{artist}</p>}
+            </div>
+          </div>
+        </div>
+
         {/* One card per section */}
         {sectionOrder.map(label => {
           const secSlides = sectionsMap[label] || []

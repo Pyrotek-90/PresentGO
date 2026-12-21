@@ -298,6 +298,7 @@ struct MediaItemSheet: View {
     @State private var replacing = false
     @State private var confirmRemove = false
     @State private var saving = false
+    @State private var fullView: MediaFullView.Start?
 
     init(item: SetItem, onSave: @escaping (JSONObject) async -> Void, onRemove: @escaping () async -> Void) {
         self.item = item
@@ -329,18 +330,19 @@ struct MediaItemSheet: View {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), spacing: 8)], spacing: 8) {
                             ForEach(Array(images.enumerated()), id: \.offset) { i, url in
                                 ZStack(alignment: .topTrailing) {
-                                    AsyncImage(url: URL(string: url)) { img in
-                                        img.resizable().scaledToFit()
-                                    } placeholder: {
-                                        Color.black.overlay(ProgressView())
-                                    }
-                                    .frame(maxWidth: .infinity)
+                                    OfflineImage(url: url)
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                                     .aspectRatio(16 / 9, contentMode: .fit)
                                     .background(Color.black)
                                     .clipShape(RoundedRectangle(cornerRadius: 6))
                                     .overlay(alignment: .bottomLeading) {
                                         Text("\(i + 1)").font(.caption2).foregroundStyle(.white.opacity(0.75)).padding(4)
                                     }
+                                    .overlay(alignment: .bottomTrailing) { FullViewBadge() }
+                                    .contentShape(Rectangle())
+                                    .onTapGesture { fullView = .init(index: i) }
+                                    .accessibilityAddTraits(.isButton)
+                                    .accessibilityHint("Opens full view")
                                     if images.count > 1 {
                                         Button { removeSlide(i) } label: {
                                             Image(systemName: "xmark.circle.fill").font(.title3)
@@ -362,7 +364,7 @@ struct MediaItemSheet: View {
                 } header: {
                     Text(images.isEmpty ? "Content" : "\(images.count) slide\(images.count == 1 ? "" : "s")")
                 } footer: {
-                    Text("Changes here are for this set's program; the Media Library isn't changed.")
+                    Text("Tap a slide for full view. Changes here are for this set's program; the Media Library isn't changed.")
                 }
 
                 Section {
@@ -370,6 +372,9 @@ struct MediaItemSheet: View {
                 }
             }
             .navigationTitle("Edit Media")
+            .fullScreenCover(item: $fullView) { start in
+                MediaFullView(urls: images, start: start.index, title: name)
+            }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { HeaderIconButton("Cancel", systemImage: "xmark") { dismiss() } }.headerIconItem()

@@ -21,7 +21,7 @@ struct SlideFit: Hashable, Sendable {
     init(_ slides: [PresentSlide]) {
         var widest: CGFloat = 0
         var rows: CGFloat = 1
-        for s in slides {
+        for s in slides where s.type != "welcome" {   // a song's title slide is drawn on its own
             for line in s.lines { widest = max(widest, Self.widthEm(line)) }
             let subs = (s.subs ?? []).compactMap { $0 }.filter { !$0.isEmpty }
             for t in subs { widest = max(widest, Self.widthEm("[\(t)]") * Self.subScale) }

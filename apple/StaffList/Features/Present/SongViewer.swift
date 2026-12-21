@@ -237,6 +237,8 @@ struct SongViewer: View {
     @State private var index = 0
     @State private var page = 0
     @State private var keys: [Int: String] = [:]
+    @State private var capos: [Int: Int] = [:]                            // capo picked per song (0 = none)
+    @AppStorage("capoChords") private var capoOn = false
     @State private var area: CGSize = .zero
     @FocusState private var focused: Bool
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -267,11 +269,18 @@ struct SongViewer: View {
         return original(s)
     }
 
+    /// With a capo picked, the chart shows these shapes; the song still sounds in activeKey.
+    private func capo(_ i: Int) -> Chords.CapoOption? {
+        guard capoOn, let c = capos[i], c > 0 else { return nil }
+        return Chords.capoOptions(activeKey(i)).first { $0.capo == c }
+    }
+    private func playKey(_ i: Int) -> String? { capo(i)?.shapeKey ?? activeKey(i) }
+
     private func layout(_ i: Int) -> SongLayout {
         let s = entries[i].song
         let chart = modeRaw == "chords" && s.hasChart
         let sections = chart
-            ? SongLayout.sections(chart: Chords.transpose(s.chordChart ?? "", from: original(s), to: activeKey(i)))
+            ? SongLayout.sections(chart: Chords.transpose(s.chordChart ?? "", from: original(s), to: playKey(i)))
             : SongLayout.sections(lyrics: s.rawLyrics ?? "", slides: s.slides ?? [])
         return SongLayout.make(sections: sections, chart: chart, size: area,
                                manualSize: manualSize, columnsPref: columnsPref == 0 ? nil : columnsPref)
@@ -373,7 +382,7 @@ struct SongViewer: View {
             // Each label is the same size as its value.
             if UIDevice.current.userInterfaceIdiom != .phone, let bpm = song.metadata?.bpm?.value, !bpm.isEmpty { fact("BPM", bpm) }
             if chartMode, let k = activeKey(index) {
-                if allowKeyChange { keyMenu } else { fact("Key", Song.shortKey(k)) }
+                if allowKeyChange || !capoChoices.isEmpty { keyMenu } else { fact("Key", Song.shortKey(k)) }
             }
             sizeMenu
             if let onClose {
@@ -394,28 +403,51 @@ struct SongViewer: View {
         .accessibilityElement(children: .combine)
     }
 
+    private var capoChoices: [Chords.CapoOption] { capoOn ? Chords.capoOptions(activeKey(index)) : [] }
+
     private var keyMenu: some View {
         let current = activeKey(index)
         let saved = savedKeys(index)
         let others = Chords.keyOptions(original(song)).filter { k in !saved.contains { Chords.sameKey($0, k) } }
+        let picked = capo(index)
         return Menu {
-            Section("Song keys") {
-                ForEach(saved, id: \.self) { k in keyButton(k, current: current) }
+            if allowKeyChange {
+                Section("Song keys") {
+                    ForEach(saved, id: \.self) { k in keyButton(k, current: current) }
+                }
+                Section("All keys") {
+                    ForEach(others, id: \.self) { k in keyButton(k, current: current) }
+                }
             }
-            Section("All keys") {
-                ForEach(others, id: \.self) { k in keyButton(k, current: current) }
+            if !capoChoices.isEmpty {
+                Section("Capo — sounds in \(current.map(Song.shortKey) ?? "")") {
+                    Button {
+                        capos[index] = 0; page = 0
+                    } label: {
+                        if picked == nil { Label("No capo", systemImage: "checkmark") } else { Text("No capo") }
+                    }
+                    ForEach(capoChoices, id: \.self) { o in
+                        Button {
+                            capos[index] = o.capo; page = 0
+                        } label: {
+                            let t = "Capo \(o.capo) · \(o.label) shapes"
+                            if picked?.capo == o.capo { Label(t, systemImage: "checkmark") } else { Text(t) }
+                        }
+                    }
+                }
             }
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text("Key").font(.subheadline.weight(.medium)).foregroundStyle(Theme.muted)
-                Text(current.map(Song.shortKey) ?? "").font(.subheadline.bold())
+                Text((current.map(Song.shortKey) ?? "") + (picked.map { " · Capo \($0.capo) (\($0.label))" } ?? ""))
+                    .font(.subheadline.bold())
                     .padding(.horizontal, 8).frame(minWidth: 34, minHeight: 28)
                     .foregroundStyle(Theme.accentLight)
                     .background(Theme.accent.opacity(0.25), in: RoundedRectangle(cornerRadius: 6))
                     .overlay(RoundedRectangle(cornerRadius: 6).stroke(Theme.accent))
             }
         }
-        .accessibilityLabel("Key, \(current ?? "")")
+        .accessibilityLabel("Key, \(current ?? "")" + (picked.map { ", capo \($0.capo), \($0.label) shapes" } ?? ""))
     }
 
     private func keyButton(_ k: String, current: String?) -> some View {

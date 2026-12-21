@@ -119,6 +119,18 @@ enum Chords {
             .map { "\($0.element.replacingOccurrences(of: "b", with: "♭")) \(mode)" }
     }
 
+    /// Capo (Settings → Capo chords): easy open-chord shapes that sound in `key` with a capo,
+    /// like capoOptions in src/lib/chords.js. "A♭ Major" → Capo 1 · G, Capo 4 · E, Capo 6 · D.
+    struct CapoOption: Hashable { let capo: Int; let shapeKey: String; let label: String }
+    static func capoOptions(_ key: String?, max: Int = 7) -> [CapoOption] {
+        guard let k = parseKey(key), let pc = tonicPC(key) else { return [] }
+        let shapes: [Int: String] = k.minor ? [9: "A", 4: "E", 2: "D"] : [0: "C", 2: "D", 4: "E", 7: "G", 9: "A"]
+        let mode = k.minor ? "Minor" : "Major"
+        return (1...max).compactMap { capo in
+            shapes[(pc - capo + 12) % 12].map { CapoOption(capo: capo, shapeKey: "\($0) \(mode)", label: k.minor ? "\($0)m" : $0) }
+        }
+    }
+
     /// The same key written differently ("Bb Major", "B♭ Major", "Bb") counts as one.
     static func sameKey(_ a: String?, _ b: String?) -> Bool {
         guard let x = parseKey(a), let y = parseKey(b) else { return false }

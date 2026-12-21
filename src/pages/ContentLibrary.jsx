@@ -1,3 +1,4 @@
+import MediaLightbox from '../components/common/MediaLightbox'
 import { useState, useEffect, useRef, useMemo } from 'react'
 import { useAuth } from '../contexts/AuthContext'
 import { useChurch } from '../contexts/ChurchContext'
@@ -11,7 +12,7 @@ import {
 } from '../lib/contentLibrary'
 import {
   Upload, Image, Monitor, FileText, Trash2, X, Folder, FolderOpen, FolderPlus, FolderInput, FolderCog, Check,
-  Loader2, Search, HardDrive, List, LayoutGrid, ChevronRight, Library,
+  Loader2, Search, HardDrive, List, LayoutGrid, ChevronRight, Library, Maximize2,
 } from 'lucide-react'
 
 // ─── Content Library ──────────────────────────────────────────────────────────
@@ -71,19 +72,29 @@ function ImportReview({ groups, busy, error, folderSelect, onChangeName, onCance
 
 function SlidesViewer({ item, onClose }) {
   const slides = itemSlides(item)
+  // A single picture opens straight in full view; a PDF shows its slides, and any slide opens full view.
+  const [full, setFull] = useState(slides.length === 1 ? 0 : null)
+  if (full != null) {
+    return <MediaLightbox urls={slides.map(s => s.url)} start={full} title={item.name}
+      onClose={() => (slides.length === 1 ? onClose() : setFull(null))} />
+  }
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center p-3 sm:p-6 bg-black/80" onClick={onClose}>
       <div className="bg-surface border border-border rounded-2xl w-full max-w-4xl max-h-[calc(100dvh-1.5rem)] flex flex-col" onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-border">
           <p className="font-semibold truncate">{item.name} <span className="text-xs text-muted font-normal">· {slides.length} slide{slides.length !== 1 ? 's' : ''}</span></p>
-          <button onClick={onClose} className="btn-ghost p-1.5 rounded-lg" aria-label="Close"><X size={18} /></button>
+          <div className="flex items-center gap-1">
+            <button onClick={() => setFull(0)} className="btn-ghost text-sm flex items-center gap-1.5 px-2 py-1.5 rounded-lg"><Maximize2 size={15} /> Full view</button>
+            <button onClick={onClose} className="btn-ghost p-1.5 rounded-lg" aria-label="Close"><X size={18} /></button>
+          </div>
         </div>
         <div className="overflow-y-auto p-3 grid grid-cols-2 sm:grid-cols-3 gap-2">
           {slides.map((s, i) => (
-            <div key={i} className="relative rounded-lg overflow-hidden border border-border bg-black aspect-video">
+            <button key={i} onClick={() => setFull(i)} title="Full view"
+              className="relative rounded-lg overflow-hidden border border-border bg-black aspect-video hover:border-accent">
               <img src={s.url} alt={`Slide ${i + 1}`} className="w-full h-full object-contain" loading="lazy" />
               <span className="absolute bottom-1 left-1.5 text-[10px] text-white/70">{i + 1}</span>
-            </div>
+            </button>
           ))}
         </div>
       </div>

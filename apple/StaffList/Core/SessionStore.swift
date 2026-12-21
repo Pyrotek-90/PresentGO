@@ -101,8 +101,14 @@ final class SessionStore {
         do {
             _ = try? await supabase.rpc("join_my_teams").execute()
             teams = try await supabase.rpc("my_churches").execute().value
+            if let id = user?.id { OfflineStore.save(teams, as: OfflineStore.teamsKey(id)) }
         } catch {
-            errorMessage = "Couldn't load your teams. \(error.localizedDescription)"
+            // No internet: use the saved list, so the saved sets and songs still open.
+            if let id = user?.id, let saved = OfflineStore.load([Team].self, from: OfflineStore.teamsKey(id)), !saved.isEmpty {
+                teams = saved
+            } else {
+                errorMessage = "Couldn't load your teams. \(error.localizedDescription)"
+            }
         }
     }
 

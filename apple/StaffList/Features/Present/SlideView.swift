@@ -21,10 +21,8 @@ struct SlideView: View {
     }
 
     @ViewBuilder private func content(_ slide: PresentSlide, size: CGSize) -> some View {
-        if let image = slide.image, let url = URL(string: image) {
-            AsyncImage(url: url) { phase in
-                if let img = phase.image { img.resizable().scaledToFit() } else { ProgressView().tint(.white) }
-            }
+        if let image = slide.image {
+            OfflineImage(url: image)   // the saved copy when offline
         } else if slide.type == "welcome" {
             let base = size.height / 9
             VStack(spacing: base * 0.4) {

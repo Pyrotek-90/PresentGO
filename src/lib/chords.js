@@ -105,3 +105,21 @@ export function transposeChart(chart, fromKey, toKey) {
     return parts.join('')
   }).join('\n')
 }
+
+// Capo (Settings → Capo chords, for guitar players): the easy open-chord shapes that sound in
+// `key` with a capo. Each option: { capo, shapeKey: 'G Major', label: 'G' }.
+const CAPO_SHAPES = {
+  Major: { 0: 'C', 2: 'D', 4: 'E', 7: 'G', 9: 'A' },
+  Minor: { 9: 'A', 4: 'E', 2: 'D' },
+}
+export function capoOptions(key, max = 7) {
+  const k = parseKey(key)
+  const pc = tonicPc(key)
+  if (!k || pc == null) return []
+  const out = []
+  for (let capo = 1; capo <= max; capo++) {
+    const letter = CAPO_SHAPES[k.mode][(pc - capo + 12) % 12]
+    if (letter) out.push({ capo, shapeKey: `${letter} ${k.mode}`, label: k.mode === 'Minor' ? `${letter}m` : letter })
+  }
+  return out
+}

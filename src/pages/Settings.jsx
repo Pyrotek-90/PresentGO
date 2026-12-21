@@ -11,7 +11,7 @@ import { getPref, setPref } from '../lib/prefs'
 import { useTheme } from '../contexts/ThemeContext'
 import {
   Sun, Moon, Shield, ExternalLink,
-  Star, Music, Languages,
+  Star, Music, Languages, Guitar,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
@@ -25,6 +25,8 @@ export default function Settings() {
   const { isDark, toggleTheme } = useTheme()
   const [viewerMode, setViewerMode] = useState(() => getPref('viewerMode', 'lyrics'))
   const pickViewerMode = m => { setViewerMode(m); setPref('viewerMode', m) }
+  const [capoOn, setCapoOn] = useState(() => getPref('capoChords', false))
+  const toggleCapo = () => { setCapoOn(v => { setPref('capoChords', !v); return !v }) }
   const { user } = useAuth()
   const { scope, plan: currentPlan } = useChurch()
   // "See plans" from an upgrade prompt opens the Feature Matrix.
@@ -104,6 +106,20 @@ export default function Settings() {
               aria-label="Open song viewer in Chord Chart mode" aria-pressed={viewerMode === 'chords'}
               className={`relative w-12 h-6 rounded-full transition-colors duration-200 shrink-0 ${viewerMode === 'chords' ? 'bg-accent' : 'bg-stone-400'}`}>
               <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform duration-200 ${viewerMode === 'chords' ? 'translate-x-6' : 'translate-x-0'}`} />
+            </button>
+          </div>
+
+          <div className="card flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3 min-w-0">
+              <Guitar size={18} className="text-accent-light shrink-0" />
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-primary">Capo chords</p>
+                <p className="text-xs text-muted">For guitar players: the chord chart's Key menu also offers capo positions with easier chord shapes (e.g. A♭ → Capo 1, G shapes). Saved on this device.</p>
+              </div>
+            </div>
+            <button onClick={toggleCapo} aria-label="Capo chords" aria-pressed={capoOn}
+              className={`relative w-12 h-6 rounded-full transition-colors duration-200 shrink-0 ${capoOn ? 'bg-accent' : 'bg-stone-400'}`}>
+              <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform duration-200 ${capoOn ? 'translate-x-6' : 'translate-x-0'}`} />
             </button>
           </div>
 

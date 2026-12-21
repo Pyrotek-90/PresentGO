@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Search, Upload, Loader2, Folder, FolderOpen, ChevronRight, Check, Monitor, Image, Plus, Library } from 'lucide-react'
+import { Search, Upload, Loader2, Folder, FolderOpen, ChevronRight, Check, Monitor, Image, Plus, Library, Maximize2 } from 'lucide-react'
+import MediaLightbox from '../common/MediaLightbox'
 import FolderSelect from '../FolderSelect'
 import {
   ACCEPT, readImports, saveImport, itemSlides, loadLibrary, folderPath, folderAndDescendants,
@@ -18,6 +19,7 @@ export default function ContentPicker({ scope, item, onAdd }) {
   const [loaded, setLoaded]   = useState(false)
   const [folderId, setFolderId] = useState(null)
   const [query, setQuery]     = useState('')
+  const [full, setFull]       = useState(null)   // an item shown in full view
   const [picked, setPicked]   = useState(() => contentMediaIds(item?.content))   // ordered ids
   const [title, setTitle]     = useState(item?.content?.files ? item.content.media_name || '' : '')
   const [titleTouched, setTitleTouched] = useState(!!item?.content?.files)
@@ -103,6 +105,7 @@ export default function ContentPicker({ scope, item, onAdd }) {
 
   return (
     <div className="space-y-2">
+      {full && <MediaLightbox urls={itemSlides(full).map(x => x.url)} title={full.name} onClose={() => setFull(null)} />}
       <div className="flex items-center gap-2">
         <div className="relative flex-1 min-w-0">
           <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
@@ -185,9 +188,9 @@ export default function ContentPicker({ scope, item, onAdd }) {
               const n = picked.indexOf(m.id)
               const on = n >= 0
               return (
-                <li key={m.id}>
+                <li key={m.id} className="relative group/pick">
                   <button onClick={() => toggle(m.id)} aria-pressed={on}
-                    className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 text-left transition-colors ${on ? 'bg-accent/10' : 'hover:bg-[#1a1a1a]'}`}>
+                    className={`w-full flex items-center gap-2.5 pl-2.5 pr-10 py-1.5 text-left transition-colors ${on ? 'bg-accent/10' : 'hover:bg-[#1a1a1a]'}`}>
                     <span className={`w-6 h-6 rounded-md border flex items-center justify-center shrink-0 text-[11px] font-bold ${on ? 'bg-accent border-accent text-white' : 'border-[#555]'}`}>
                       {on ? (picked.length > 1 ? n + 1 : <Check size={14} strokeWidth={3} />) : null}
                     </span>
@@ -200,6 +203,10 @@ export default function ContentPicker({ scope, item, onAdd }) {
                         {m.type === 'presentation' ? `PDF · ${slides.length} slides` : 'Image'}{q && m.folder_id ? ` · ${folderPath(folders, m.folder_id).map(f => f.name).join(' › ')}` : ''}
                       </span>
                     </span>
+                  </button>
+                  <button onClick={() => setFull(m)} aria-label={`Full view of ${m.name}`} title="Full view"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-muted hover:text-[#f5f5f5] hover:bg-[#2e2e2e]">
+                    <Maximize2 size={15} />
                   </button>
                 </li>
               )
