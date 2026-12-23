@@ -17,7 +17,7 @@ import { userDb } from '../_lib/db.js'
 import { buildSongSlides } from '../../src/lib/songSlides.js'
 import { reconcileChart } from '../../src/lib/chart.js'
 import { parseKey, formatKey } from '../../src/lib/chords.js'
-import { songSections, arrangedSlides } from '../../src/lib/arrangement.js'
+import { songSections, arrangedSlides, sameArrangement } from '../../src/lib/arrangement.js'
 import { looksNonEnglish, guessLanguage } from '../../src/lib/language.js'
 
 const str = (v, max = 200_000) => (typeof v === 'string' ? v : v == null ? '' : String(v)).slice(0, max)
@@ -27,19 +27,27 @@ export function normaliseKey(k) {
   return p ? formatKey(p.root.toUpperCase(), p.accidental, p.mode) : ''
 }
 
-// New slides from the lyrics, in the song's previous section order if every section still exists.
-export function rebuildSlides(rawLyrics, linesPer, previousSlides, arrangement, sectionLines) {
+// New slides from the lyrics. A custom section order is kept: sections removed from the lyrics
+// drop out of it and new ones are added at the end. If the old order was simply the old lyrics'
+// order, the new lyrics' order is used.
+export function rebuildSlides(rawLyrics, linesPer, previousSlides, arrangement, sectionLines, previousLyrics = '') {
   const fresh = buildSongSlides(rawLyrics, linesPer, sectionLines)
+  const freshOrder = songSections({ slides: fresh }).order
+  const available = new Set(freshOrder)
   if (Array.isArray(arrangement) && arrangement.length) {
-    const available = new Set(songSections({ slides: fresh }).order)
     const order = arrangement.map(String).filter(label => available.has(label))
     if (order.length) return arrangedSlides({ slides: fresh }, order)
   }
   const { sequence } = songSections({ slides: previousSlides || [] })
   if (!sequence.length) return fresh
-  const available = new Set(songSections({ slides: fresh }).order)
-  if (!sequence.every(label => available.has(label))) return fresh
-  return arrangedSlides({ slides: fresh }, sequence)
+  if (previousLyrics) {
+    const oldDefault = songSections({ slides: buildSongSlides(previousLyrics, linesPer, sectionLines) }).sequence
+    if (sameArrangement(sequence, oldDefault)) return fresh
+  }
+  const kept = sequence.filter(label => available.has(label))
+  if (!kept.length) return fresh
+  const before = new Set(sequence)
+  return arrangedSlides({ slides: fresh }, [...kept, ...freshOrder.filter(label => !before.has(label))])
 }
 
 export default async function handler(req, res) {
@@ -85,7 +93,7 @@ export default async function handler(req, res) {
     ccli_number: str(b.ccli_number, 40).trim(),
     raw_lyrics: rawLyrics,
     lines_per_slide: linesPer,
-    slides: lyricsChanged ? rebuildSlides(rawLyrics, linesPer, existing?.slides, arrangement, sectionLines) : existing.slides,
+    slides: lyricsChanged ? rebuildSlides(rawLyrics, linesPer, existing?.slides, arrangement, sectionLines, existing?.raw_lyrics || '') : existing.slides,
     metadata,
   }
 

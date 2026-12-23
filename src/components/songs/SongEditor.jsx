@@ -779,12 +779,11 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
     } finally { setTranslating(false) }
   }
 
-  const handleFormatSong = () => {
-    const lines = rawLyrics.split('\n')
+  // The lyrics split into sections: [{ label, lines }] (text before the first label is Intro/Song).
+  const lyricSectionsOf = text => {
     const sections = []
     let currentLabel = null, buffer = []
-
-    for (const line of lines) {
+    for (const line of text.split('\n')) {
       const match = line.match(/^\[(.+?)\]$/)
       if (match) {
         if (currentLabel !== null) sections.push({ label: currentLabel, lines: [...buffer] })
@@ -794,6 +793,49 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
     }
     if (currentLabel !== null && buffer.some(l => l.trim())) sections.push({ label: currentLabel, lines: [...buffer] })
     else if (currentLabel === null && buffer.some(l => l.trim())) sections.push({ label: 'Song', lines: buffer })
+    return sections
+  }
+
+  // The lyrics the Slides / Arrangement were last built from. When the Lyrics step changes them
+  // (a section removed, added, renamed or edited), the slides follow — keeping each section's
+  // lines-per-slide and the arrangement's order for sections that are still there.
+  const builtLyrics = useRef(song?.raw_lyrics || '')
+  const syncFromLyrics = () => {
+    if (!rawLyrics.trim() || !showSlides || rawLyrics === builtLyrics.current) return slides
+    const sections = lyricSectionsOf(rawLyrics)
+    const map = {}, order = [], raw = {}, lpsMap = {}
+    for (const sec of sections) {
+      if (map[sec.label]) continue
+      order.push(sec.label)
+      raw[sec.label] = sec.lines
+      lpsMap[sec.label] = sectionLPS[sec.label] || linesPerSlide
+      map[sec.label] = parseSectionSlides(sec.label, sec.lines, lpsMap[sec.label])
+    }
+    const fromLyrics = lyricsOrder(rawLyrics, map)
+    const newDefault = fromLyrics.length ? fromLyrics : order
+    // If the arrangement was just the old lyrics' order, take the new lyrics' order; otherwise
+    // keep the leader's order, dropping removed sections and adding new ones at the end.
+    const oldDefault = lyricsOrder(builtLyrics.current, Object.fromEntries(lyricSectionsOf(builtLyrics.current).map(x => [x.label, true])))
+    const wasDefault = arrangement.map(e => e.label).join('\u0000') === oldDefault.join('\u0000')
+    let arr
+    if (wasDefault || !arrangement.length) {
+      arr = newDefault.map(label => ({ id: crypto.randomUUID(), label }))
+    } else {
+      arr = arrangement.filter(e => map[e.label])
+      const have = new Set(arr.map(e => e.label))
+      for (const label of newDefault) if (!have.has(label)) { arr.push({ id: crypto.randomUUID(), label }); have.add(label) }
+    }
+    const next = buildSlidesFromArrangement(map, arr)
+    setSectionsRaw(raw); setSectionLPS(lpsMap)
+    setSectionsMap(map); setSectionOrder(order)
+    setArrangement(arr)
+    setSlides(next)
+    builtLyrics.current = rawLyrics
+    return next
+  }
+
+  const handleFormatSong = () => {
+    const sections = lyricSectionsOf(rawLyrics)
 
     // Build sectionsMap (deduplicate same label with same content)
     const map = {}, order = [], raw = {}, lpsMap = {}
@@ -812,6 +854,7 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
     setArrangement(defaultArr)
     setSlides(buildSlidesFromArrangement(map, defaultArr))
     setShowSlides(true)
+    builtLyrics.current = rawLyrics
   }
 
   // Parse raw lines for one section into slide objects
@@ -900,6 +943,7 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
   // ── Navigation ───────────────────────────────────────────────────────────────
   const goTo = nextStep => {
     if (nextStep === 2 && !showSlides && rawLyrics.trim()) handleFormatSong()
+    else if (nextStep !== 1) syncFromLyrics()   // lyrics edited: slides and arrangement follow
     if (nextStep === 4 && rawLyrics.trim()) setChordChart(c => reconcileChart(rawLyrics, c))
     setStep(nextStep)
     setMaxReached(m => Math.max(m, nextStep))
@@ -923,8 +967,14 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
     if (!title.trim()) { setError('Song title is required.'); setStep(1); return false }
     setSaving(true); setError(null)
     const tKeys = opts.keys || transposedKeys
-    // Saving counts as having gone through the step you're on.
-    const reviewNow = opts.review || tickStep(review, step)
+    const slidesNow = syncFromLyrics()   // lyrics edited since the slides were built
+    // Saving counts as having gone through the step you're on. With every check done (each step
+    // gone through), saving also marks an imported song Ready; a step skipped keeps it in review.
+    let reviewNow = opts.review || tickStep(review, step)
+    if (!opts.review && !opts.keys && reviewNow?.status === 'needs_review' && REVIEW_CHECKS.every(c => reviewNow.checks?.[c.key])) {
+      reviewNow = { ...reviewNow, status: 'ready', reviewed_at: new Date().toISOString(),
+        reviewed_by: user?.user_metadata?.full_name || user?.email || '' }
+    }
     if (reviewNow !== review) setReview(reviewNow)
 
     const payload = {
@@ -933,7 +983,7 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
       ccli_number: ccliNumber.trim(),
       raw_lyrics: rawLyrics,
       lines_per_slide: linesPerSlide,
-      slides,
+      slides: slidesNow,
       metadata: {
         ...(song?.metadata || {}),   // keep fields this editor doesn't show (import details)
         translations: translations.filter(t => t.text?.trim()),

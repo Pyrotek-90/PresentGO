@@ -123,8 +123,8 @@ function moveChords(chords, oldLyric, newLyric) {
 
 // Builds a chart from the song's raw lyrics (the single source of lyric text). Chords already
 // placed above a lyric line in `oldChart` are kept — on the same line, or on the line it was
-// edited into; sections that only exist in the old chart (e.g. an Intro written with chords
-// only) are preserved.
+// edited into; chord-only sections that exist only in the old chart (e.g. an Intro written with
+// chords only) are preserved, and sections removed from the lyrics are dropped.
 export function reconcileChart(rawLyrics, oldChart = '') {
   const sections = lyricSections(rawLyrics)
   if (!sections.length) return oldChart
@@ -145,7 +145,8 @@ export function reconcileChart(rawLyrics, oldChart = '') {
   const lines = []
   // Chord-only sections (an Intro or Turnaround with no words) stay where they were in the old
   // chart: right after the section they followed. Ones with nothing before them lead.
-  const extras = old.filter(sec => sec.label && !used.has(norm(sec.label)))
+  // Sections with words that are no longer in the lyrics were removed there — leave them out.
+  const extras = old.filter(sec => sec.label && !used.has(norm(sec.label)) && !sec.entries.some(e => e.lyric))
   const after = new Map()   // norm(label of the section before) -> chord-only sections that follow it
   const lead = []
   for (const sec of extras) {

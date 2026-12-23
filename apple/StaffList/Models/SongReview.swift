@@ -47,8 +47,8 @@ struct SongReview: Codable, Hashable, Sendable {
         Check(key: "slides", label: "Slides", step: 2, hint: "Lines per slide look right"),
         Check(key: "arrangement", label: "Arrangement", step: 3, hint: "Section order matches how you sing it"),
         Check(key: "chords", label: "Chords", step: 4, hint: "Chords line up and are right"),
-        Check(key: "key", label: "Key & tempo", step: 5, hint: "Key, BPM and other keys"),
-        Check(key: "details", label: "Details", step: 5, hint: "Artist, CCLI, themes, language"),
+        Check(key: "details", label: "Details", step: 5, hint: "Artist, CCLI, YouTube link"),
+        Check(key: "key", label: "Key, Tempo & Filters", step: 5, hint: "Key, BPM, other keys, themes, occasion, language"),
     ]
 
     var doneCount: Int { Self.checks.filter { checks[$0.key] == true }.count }
@@ -82,7 +82,7 @@ struct SongReview: Codable, Hashable, Sendable {
         if bpm.trimmingCharacters(in: .whitespaces).isEmpty { h["key", default: []].append("No tempo (BPM)") }
         if artist.trimmingCharacters(in: .whitespaces).isEmpty { h["details", default: []].append("No artist") }
         if ccli.trimmingCharacters(in: .whitespaces).isEmpty { h["details", default: []].append("No CCLI number") }
-        if !language.isEmpty, language != "English", !hasTranslation { h["details", default: []].append("\(language) song with no translation") }
+        if !language.isEmpty, language != "English", !hasTranslation { h["key", default: []].append("\(language) song with no translation") }
         return h
     }
 }

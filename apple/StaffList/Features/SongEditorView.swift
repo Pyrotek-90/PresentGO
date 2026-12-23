@@ -43,6 +43,8 @@ struct SongEditorView: View {
     // Step 3
     @State private var order: [String]
     @State private var orderTouched = false
+    /// The lyrics the arrangement and the chord chart were last matched to (see lyricsChanged()).
+    @State private var syncedLyrics: String
     // Step 4
     @State private var chart: String
     // Step 5
@@ -94,6 +96,7 @@ struct SongEditorView: View {
         _lineChoices = State(initialValue: m?.lineBreaks ?? [:])
         _autoBreaks = State(initialValue: m?.autoLineBreaks ?? true)
         _order = State(initialValue: slideSequence(song?.slides))
+        _syncedLyrics = State(initialValue: song?.rawLyrics ?? "")
         _chart = State(initialValue: m?.chordChart ?? "")
         _key = State(initialValue: MusicKeys.normalise(m?.key))
         _bpm = State(initialValue: m?.bpm?.value ?? "")
@@ -167,7 +170,10 @@ struct SongEditorView: View {
                 Button("OK") {}
             } message: { Text(error ?? "") }
             .interactiveDismissDisabled(saving)
-            .onChange(of: step) { old, _ in review = ticked(review, step: old) }
+            .onChange(of: step) { old, new in
+                review = ticked(review, step: old)
+                if new != .lyrics { lyricsChanged() }
+            }
         }
     }
 
@@ -902,6 +908,29 @@ struct SongEditorView: View {
 
     /// Next on a song that's already in the library saves what's done so far (and the offline copy),
     /// without closing; a new song is saved with Save Song.
+    /// After the Lyrics step changes the lyrics (a section removed, added or renamed), the
+    /// arrangement and the chord chart follow: removed sections drop out, new ones are added, and
+    /// chords already placed are kept (songs/chart). A custom order is kept for the sections still
+    /// there; an order that was just the old lyrics' order becomes the new lyrics' order.
+    private func lyricsChanged() {
+        guard lyrics != syncedLyrics else { return }
+        let sections = lyricSections(lyrics)
+        let oldDefault = lyricSections(syncedLyrics)
+        if !order.isEmpty {
+            if order == oldDefault {
+                order = []      // follow the lyrics
+            } else {
+                var kept = order.filter { sections.contains($0) }
+                for s in sections where !kept.contains(s) { kept.append(s) }
+                order = kept
+            }
+        }
+        syncedLyrics = lyrics
+        if !chart.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !lyrics.isEmpty {
+            Task { await chartFromLyrics(replace: false) }
+        }
+    }
+
     private func next() {
         let target = Step(rawValue: step.rawValue + 1) ?? .details
         let done = step
@@ -914,7 +943,10 @@ struct SongEditorView: View {
         defer { saving = false }
         // Saving counts as having gone through the step you're on.
         var r = ticked(review, step: at ?? step)
-        if markReady, r != nil {
+        // Save Song after going through every step (all checks done) also marks an imported
+        // song Ready; with a step skipped it stays in review. (Quiet saves on Next don't.)
+        let allChecked = r.map { rv in SongReview.checks.allSatisfy { rv.checks[$0.key] == true } } ?? false
+        if (markReady || (!stayOpen && allChecked)), r != nil, r?.status == "needs_review" || markReady {
             r?.status = "ready"
             r?.reviewedAt = ISO8601DateFormatter().string(from: .now)
             r?.reviewedBy = (session.user?.userMetadata["full_name"]?.stringValue) ?? session.user?.email ?? ""
@@ -925,7 +957,7 @@ struct SongEditorView: View {
             church_id: song == nil ? session.currentTeam?.id : nil,
             title: title, artist: artist, ccli_number: ccli,
             raw_lyrics: lyrics, lines_per_slide: linesPerSlide, chord_chart: chart,
-            arrangement: orderTouched ? order : nil,
+            arrangement: orderTouched ? order.filter { lyricSections(lyrics).contains($0) } : nil,
             metadata: metadataPatch(review: r)
         )
         do {

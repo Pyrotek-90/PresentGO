@@ -11,8 +11,8 @@ export const REVIEW_CHECKS = [
   { key: 'slides', label: 'Slides', step: 2, hint: 'Lines per slide look right' },
   { key: 'arrangement', label: 'Arrangement', step: 3, hint: 'Section order matches how you sing it' },
   { key: 'chords', label: 'Chords', step: 4, hint: 'Chords line up and are right' },
-  { key: 'key', label: 'Key & tempo', step: 5, hint: 'Key, BPM and other keys' },
-  { key: 'details', label: 'Details', step: 5, hint: 'Artist, CCLI, themes, language' },
+  { key: 'details', label: 'Details', step: 5, hint: 'Artist, CCLI, YouTube link' },
+  { key: 'key', label: 'Key, Tempo & Filters', step: 5, hint: 'Key, BPM, other keys, themes, occasion, language' },
 ]
 
 export const needsReview = song => song?.metadata?.review?.status === 'needs_review'
@@ -37,6 +37,6 @@ export function reviewHints({ raw_lyrics = '', slides = [], artist = '', ccli_nu
   if (!String(artist || '').trim()) hints.details.push('No artist')
   if (!String(ccli_number || '').trim()) hints.details.push('No CCLI number')
   const lang = metadata.language || ''
-  if (lang && lang !== 'English' && !(metadata.translations || []).some(t => t.text?.trim())) hints.details.push(`${lang} song with no translation`)
+  if (lang && lang !== 'English' && !(metadata.translations || []).some(t => t.text?.trim())) hints.key.push(`${lang} song with no translation`)
   return hints
 }
