@@ -5,7 +5,7 @@ import { GripVertical, X, Plus, RotateCcw, ListOrdered } from 'lucide-react'
 // (mouse, finger or pen), with the section palette in a column on the right.
 // Dragging uses pointer events on the grip, so it works the same on iPad, phone and desktop
 // while the rest of the row still scrolls the page normally on touch screens.
-export default function ArrangementBuilder({ sections, slideCounts, arrangement, onChange, onReset, canReset }) {
+export default function ArrangementBuilder({ sections, slideCounts, arrangement, onChange, onReset, canReset, title = 'Song Order' }) {
   const listRef = useRef(null)
   const dragRef = useRef(null)          // live drag data (positions, scroll, pointer)
   const [drag, setDrag] = useState(null) // { id, from, over, dy } — drives rendering
@@ -108,7 +108,7 @@ export default function ArrangementBuilder({ sections, slideCounts, arrangement,
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <p className="text-sm font-medium flex items-center gap-2">
-              <ListOrdered size={15} className="text-accent-light shrink-0" /> Song Order
+              <ListOrdered size={15} className="text-accent-light shrink-0" /> {title}
             </p>
             {arrangement.length > 0 && (
               <p className="text-[11px] text-muted mt-0.5">{arrangement.length} sections · {totalSlides} slides</p>

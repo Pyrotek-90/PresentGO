@@ -767,13 +767,13 @@ struct SongEditorView: View {
         }
     }
 
-    // MARK: - Song order (on the Details step)
+    // MARK: - Arrangement (on the Details step)
 
     private var lyricOrder: [String] { lyricSections(lyrics) }
     private var currentOrder: [String] { order.isEmpty && !orderTouched ? lyricOrder : order }
 
     private var songOrderEditor: some View {
-        ArrangementEditor(title: "Song Order", order: Binding(
+        ArrangementEditor(title: "Arrangement", order: Binding(
             get: { currentOrder },
             set: { order = $0; orderTouched = true }
         ), sections: lyricOrder, onReset: { order = lyricOrder; orderTouched = true })
@@ -883,7 +883,7 @@ struct SongEditorView: View {
                 }
             }
         } header: {
-            Label("Recording", systemImage: "play.rectangle")
+            Label("Audio", systemImage: "play.rectangle")
         } footer: {
             Text("Plays from the Song Library's Song Viewer, for practice.")
         }
@@ -964,12 +964,11 @@ struct SongEditorView: View {
 
     private var detailsStep: some View {
         Form {
-            recordingSection
-
+            // Arrangement, Keys, Worship Leader Note, Band Note, Song Filters, Audio, Delete Song
             Section {
                 NavigationLink { songOrderEditor } label: {
                     HStack {
-                        Text("Song Order")
+                        Text("Arrangement")
                         Spacer()
                         Text(currentOrder.isEmpty ? "No sections yet" : currentOrder.map { SongViewer.abbreviate($0) }.joined(separator: " · "))
                             .font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -979,8 +978,6 @@ struct SongEditorView: View {
             } footer: {
                 if lyricOrder.isEmpty { Text("Mark sections in the Chord Chart, e.g. [Verse 1] and [Chorus], to arrange them.") }
             }
-
-            notesSection
 
             Section {
                 if key.isEmpty {
@@ -1007,6 +1004,8 @@ struct SongEditorView: View {
             } footer: {
                 Text("★ The Song Library opens songs in the preferred key. Tap a key for its note.")
             }
+
+            notesSection
 
             Section {
                 fieldRow("Rotation") {
@@ -1036,6 +1035,8 @@ struct SongEditorView: View {
                     }
                 }
             } header: { Text("Song Filters") } footer: { Text("Occasion songs are left out of the library's default view.") }
+
+            recordingSection
 
             if song != nil {
                 Section { Button("Delete Song", role: .destructive) { confirmDelete = true } }

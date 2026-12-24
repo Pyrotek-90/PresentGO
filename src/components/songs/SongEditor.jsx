@@ -1521,6 +1521,7 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
     return (
       <div className="space-y-3">
         <ArrangementBuilder
+          title="Arrangement"
           sections={sectionOrder}
           slideCounts={Object.fromEntries(sectionOrder.map(l => [l, (sectionsMap[l] || []).length]))}
           arrangement={arrangement}
@@ -1646,7 +1647,7 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
       <div className="rounded-xl border border-border bg-card p-3 space-y-2">
         <div className="flex items-center gap-2">
           <Youtube size={15} className="text-red-400" />
-          <p className="text-sm font-semibold mr-auto">Recording</p>
+          <p className="text-sm font-semibold mr-auto">Audio</p>
           {youtubeId && !ytOpen && (
             <button type="button" onClick={() => setYtOpen(true)} className="h-7 px-2.5 rounded-lg border border-border text-xs text-muted hover:text-[#f5f5f5] flex items-center gap-1"><Pencil size={11} /> Change</button>
           )}
@@ -1669,7 +1670,7 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
         ) : !ytOpen ? (
           <button type="button" onClick={() => setYtOpen(true)}
             className="w-full h-16 rounded-lg border border-dashed border-border text-sm text-muted hover:text-[#f5f5f5] hover:border-red-500/50 flex items-center justify-center gap-2">
-            <Youtube size={16} className="text-red-400" /> Link a YouTube recording
+            <Youtube size={16} className="text-red-400" /> Link a YouTube recording for practice
           </button>
         ) : null}
       {ytOpen && (
@@ -1815,15 +1816,8 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
         </div>
       )}
 
-      <div className="grid lg:grid-cols-2 gap-4 items-start">
-        <div className="space-y-4 min-w-0">
-          {recordingCard()}
-          {notesCards()}
-        </div>
-        <div className="min-w-0 space-y-2">
-          {songOrderSection()}
-        </div>
-      </div>
+      {/* Order: Arrangement, Keys, Worship Leader Note, Band Note, Song Filters, Audio, Delete Song */}
+      {songOrderSection()}
 
       {/* Keys: label column, keys beside it */}
       <div className="rounded-xl border border-border bg-card px-3 py-2">
@@ -1863,6 +1857,8 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
             if (ok) { setAddKeyOpen(false); setKeysSaved(true) }
           }} />
       )}
+
+      <div className="grid lg:grid-cols-2 gap-4 items-start">{notesCards()}</div>
 
       {/* Song Filters: label column, choices beside it */}
       <div className="rounded-xl border border-border bg-card px-3 py-2">
@@ -1925,6 +1921,8 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
         </p>
       </div>
 
+      {recordingCard()}
+
       {/* CCLI reminder */}
       <div className="rounded-xl border border-border/50 bg-card/50 p-3 flex items-start gap-3">
         <Lock size={13} className="text-muted shrink-0 mt-0.5" />
@@ -1932,6 +1930,16 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
           Song lyrics are protected by copyright. Verify your church's license at <a href="https://ccli.com" target="_blank" rel="noreferrer" className="underline hover:text-accent-light">ccli.com</a>.
         </p>
       </div>
+      {song?.id && onDelete && (
+        <div className="pt-1">
+          <button type="button" onClick={() => { if (confirmDelete) { onDelete(song); onClose() } else setConfirmDelete(true) }}
+            onBlur={() => setConfirmDelete(false)}
+            className={`h-10 px-4 rounded-xl border text-sm font-medium flex items-center gap-2 transition-colors ${
+              confirmDelete ? 'border-red-600 bg-red-700 text-white' : 'border-red-500/40 text-red-400 hover:bg-red-500/10'}`}>
+            <Trash2 size={15} /> {confirmDelete ? 'Click again to delete this song' : 'Delete Song'}
+          </button>
+        </div>
+      )}
     </div>
     )
   }
@@ -1996,7 +2004,7 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
                   <ArrowLeft size={18} />
                 </button>
               )}
-              {onDelete && (
+              {onDelete && step !== 3 && (
                 <button onClick={() => { if (confirmDelete) { onDelete(song); onClose() } else setConfirmDelete(true) }}
                   onBlur={() => setConfirmDelete(false)}
                   aria-label={confirmDelete ? 'Tap again to delete' : 'Delete song'} title={confirmDelete ? 'Tap again to delete' : 'Delete song'}
@@ -2032,7 +2040,7 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
                 <ArrowLeft size={15} /><span className="hidden sm:inline">Back</span>
               </button>
             )}
-            {song?.id && onDelete && (
+            {song?.id && onDelete && step !== 3 && (
               <button onClick={() => { if (confirmDelete) { onDelete(song); onClose() } else setConfirmDelete(true) }}
                 onBlur={() => setConfirmDelete(false)}
                 aria-label={confirmDelete ? 'Tap again to delete this song' : 'Delete song'} title={confirmDelete ? 'Tap again to delete' : 'Delete song'}

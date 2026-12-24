@@ -45,7 +45,7 @@ struct SongReview: Codable, Hashable, Sendable {
     static let checks: [Check] = [
         Check(key: "lyrics", label: "Chord Chart", step: 1, hint: "Song details, key, words, chords and section labels"),
         Check(key: "slides", label: "Slides", step: 2, hint: "Lines per slide, long lines, translation"),
-        Check(key: "details", label: "Details", step: 3, hint: "Recording, song order, notes, keys and song filters"),
+        Check(key: "details", label: "Details", step: 3, hint: "Arrangement, keys, notes, song filters and audio"),
     ]
 
     var doneCount: Int { Self.checks.filter { checks[$0.key] == true }.count }

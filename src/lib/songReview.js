@@ -9,7 +9,7 @@
 export const REVIEW_CHECKS = [
   { key: 'lyrics', label: 'Chord Chart', step: 1, hint: 'Song details, key, words, chords and section labels' },
   { key: 'slides', label: 'Slides', step: 2, hint: 'Lines per slide, long lines, translation' },
-  { key: 'details', label: 'Details', step: 3, hint: 'Recording, song order, notes, keys and song filters' },
+  { key: 'details', label: 'Details', step: 3, hint: 'Arrangement, keys, notes, song filters and audio' },
 ]
 
 export const needsReview = song => song?.metadata?.review?.status === 'needs_review'
