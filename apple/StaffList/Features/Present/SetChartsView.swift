@@ -5,6 +5,7 @@ import SwiftUI
 struct SetChartsView: View {
     let set: ServiceSet
     @Environment(\.dismiss) private var dismiss
+    @Environment(SessionStore.self) private var session
     @State private var entries: [SongViewer.Entry] = []
     @State private var loading = true
     @State private var error: String?
@@ -18,7 +19,7 @@ struct SetChartsView: View {
             } else if entries.isEmpty {
                 closable { ContentUnavailableView("No songs in this set", systemImage: "music.note") }
             } else {
-                SongViewer(entries: entries, onClose: { dismiss() })
+                SongViewer(entries: entries, onClose: { dismiss() }, showNotes: session.leaderNotesVisible(for: set))
             }
         }
         .background(Color.black)

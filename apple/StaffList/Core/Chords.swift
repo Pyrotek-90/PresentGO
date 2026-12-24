@@ -75,6 +75,36 @@ enum Chords {
     }
 
     /// The chart in another key. Chord lines keep their spacing so chords stay over their words.
+    /// The lyrics in a chord chart (like lyricsFromChart in src/lib/chart.js): the chart without
+    /// its chord lines; sections with only chords (an instrumental Intro) are left out.
+    static func lyrics(fromChart chart: String) -> String {
+        var out: [String] = []
+        var label: String?
+        var body: [String] = []
+        func flush() {
+            let hasWords = body.contains { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+            if let label { if hasWords { out.append("[\(label)]"); out.append(contentsOf: body) } }
+            else if hasWords { out.append(contentsOf: body) }
+            body = []
+        }
+        for raw in chart.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n") {
+            var line = raw
+            while line.last?.isWhitespace == true { line.removeLast() }
+            let t = line.trimmingCharacters(in: .whitespaces)
+            if t.hasPrefix("["), t.hasSuffix("]"), t.count > 2 {
+                flush(); label = String(t.dropFirst().dropLast()).trimmingCharacters(in: .whitespaces); continue
+            }
+            if isChordLine(line) { continue }
+            body.append(line)
+        }
+        flush()
+        var text = out.joined(separator: "\n")
+        while text.contains("\n\n\n") { text = text.replacingOccurrences(of: "\n\n\n", with: "\n\n") }
+        // No blank line right after a section label.
+        text = text.replacingOccurrences(of: #"\]\n\n+(?=\S)"#, with: "]\n", options: .regularExpression)
+        return text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     static func transpose(_ chart: String, from: String?, to: String?) -> String {
         guard let a = tonicPC(from), let b = tonicPC(to), !chart.isEmpty else { return chart }
         let semis = (b - a + 12) % 12

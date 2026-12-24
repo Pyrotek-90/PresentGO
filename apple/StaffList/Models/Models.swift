@@ -71,9 +71,12 @@ struct SongMetadata: Codable, Hashable, Sendable {
     /// Long lines on slides (Models/LineBreaks.swift): where each splits, and automatic splitting on/off.
     var lineBreaks: [String: LineBreakChoice]?
     var autoLineBreaks: Bool?
+    /// Worship Leader notes saved with the song (Details step; a button in the Song Viewer).
+    var leaderNotes: String?
 
     enum CodingKeys: String, CodingKey {
         case key, bpm, author, copyright, translations, language, themes, occasions, rotation, review
+        case leaderNotes = "leader_notes"
         case keyNotes = "key_notes"
         case sectionLines = "section_lines"
         case slideTranslation = "slide_translation"
@@ -108,6 +111,7 @@ struct SongMetadata: Codable, Hashable, Sendable {
         review = try? c.decodeIfPresent(SongReview.self, forKey: .review)
         lineBreaks = try? c.decodeIfPresent([String: LineBreakChoice].self, forKey: .lineBreaks)
         autoLineBreaks = try? c.decodeIfPresent(Bool.self, forKey: .autoLineBreaks)
+        leaderNotes = try? c.decodeIfPresent(String.self, forKey: .leaderNotes)
         if let list = try? c.decodeIfPresent([String].self, forKey: .themes) {
             themes = list
         } else if let text = try? c.decodeIfPresent(String.self, forKey: .themes) {

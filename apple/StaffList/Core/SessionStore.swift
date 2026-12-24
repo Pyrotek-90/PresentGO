@@ -102,6 +102,7 @@ final class SessionStore {
             _ = try? await supabase.rpc("join_my_teams").execute()
             teams = try await supabase.rpc("my_churches").execute().value
             cacheTeams()
+            await loadTeamSettings()
         } catch {
             // No internet: use the saved list, so the saved sets and songs still open.
             if let saved = savedTeams(), !saved.isEmpty {
@@ -113,6 +114,37 @@ final class SessionStore {
                 errorMessage = "Couldn't load your teams. \(error.localizedDescription)"
             }
         }
+    }
+
+    // MARK: Worship Leader notes (team setting, in churches.details like the web)
+
+    /// Teams whose admins turned on "Only leaders see Worship Leader notes".
+    private(set) var leaderNotesHidden: Set<UUID> = Set((UserDefaults.standard.stringArray(forKey: "stafflist.leaderNotesHidden") ?? []).compactMap(UUID.init))
+
+    private struct TeamDetailsRow: Decodable { let id: UUID; let details: JSONObject? }
+
+    func loadTeamSettings() async {
+        guard !teams.isEmpty,
+              let rows: [TeamDetailsRow] = try? await supabase.from("churches").select("id, details")
+                .in("id", values: teams.map { $0.id.uuidString }).execute().value else { return }
+        leaderNotesHidden = Set(rows.filter { $0.details?["hide_leader_notes"]?.boolValue == true }.map(\.id))
+        UserDefaults.standard.set(leaderNotesHidden.map(\.uuidString), forKey: "stafflist.leaderNotesHidden")
+    }
+
+    /// Song notes and a set's Worship Leader Note items: shown to everyone unless the team hides
+    /// them from all but its admins and leaders.
+    func leaderNotesVisible(for set: ServiceSet?) -> Bool {
+        guard let team = set.flatMap({ team(for: $0) }) ?? currentTeam, leaderNotesHidden.contains(team.id) else { return true }
+        return team.role == "admin" || team.canEdit
+    }
+
+    func setLeaderNotesHidden(_ on: Bool, team: UUID) async throws {
+        let rows: [TeamDetailsRow] = try await supabase.from("churches").select("id, details").eq("id", value: team).execute().value
+        var details = rows.first?.details ?? [:]
+        details["hide_leader_notes"] = .bool(on)
+        try await supabase.from("churches").update(["details": AnyJSON.object(details)]).eq("id", value: team).execute()
+        if on { leaderNotesHidden.insert(team) } else { leaderNotesHidden.remove(team) }
+        UserDefaults.standard.set(leaderNotesHidden.map(\.uuidString), forKey: "stafflist.leaderNotesHidden")
     }
 
     /// The team list, kept in the app's settings (not the Offline folder, so clearing or

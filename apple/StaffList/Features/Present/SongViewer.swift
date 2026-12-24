@@ -229,6 +229,8 @@ struct SongViewer: View {
     /// Pushed from the Songs page: title, BPM, Key and Aa sit in the navigation bar, between Back
     /// and Edit, instead of a header row of their own.
     var headerInNavBar = false
+    /// Worship Leader notes button (hidden from the rest of the team when the team's setting says so).
+    var showNotes = true
 
     @AppStorage("viewerMode") private var modeRaw = "lyrics"
     @AppStorage("viewerSizeChords") private var sizeChords: Double = 0   // 0 = fit automatically
@@ -315,6 +317,12 @@ struct SongViewer: View {
             }
             // The song's recording (if it has a YouTube link): a small corner button, out of the way.
             .overlay(alignment: .bottom) { SongAudioButton(url: song.metadata?.youtubeURL, title: song.title) }
+            .overlay(alignment: .bottomTrailing) {
+                if showNotes, let n = song.metadata?.leaderNotes, !n.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    LeaderNotesButton(notes: n, aboveAudio: SongAudioButton.videoID(song.metadata?.youtubeURL) != nil)
+                        .id(song.id)
+                }
+            }
             Divider().overlay(Theme.border)
             footer
         }

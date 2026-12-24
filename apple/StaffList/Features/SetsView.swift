@@ -433,7 +433,8 @@ struct SetDetailView: View {
 
                     }
                 }
-                ForEach(items) { item in
+                // Worship Leader Note items: hidden from the rest of the team when the team's setting says so.
+                ForEach(session.leaderNotesVisible(for: set) ? items : items.filter { $0.type != "note" }) { item in
                     row(item)
                 }
                 .onMove { from, to in move(from: from, to: to) }

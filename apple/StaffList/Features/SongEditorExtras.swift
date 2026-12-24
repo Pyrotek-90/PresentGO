@@ -174,3 +174,133 @@ func translationForSlides(_ slides: [Slide], translation: String, lyrics: String
         }
     }
 }
+
+/// The chord chart editor: a monospaced text view that knows where the cursor is, so Insert
+/// Section can put the label at the cursor's line (SwiftUI's TextEditor can't on iOS 17).
+struct ChartTextEditor: UIViewRepresentable {
+    @Binding var text: String
+    /// Set to a section label to insert it at the cursor; cleared once inserted.
+    @Binding var insert: String?
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIView(context: Context) -> UITextView {
+        let v = UITextView()
+        v.font = UIFont.monospacedSystemFont(ofSize: UIFont.preferredFont(forTextStyle: .callout).pointSize, weight: .regular)
+        v.adjustsFontForContentSizeCategory = true
+        v.autocorrectionType = .no
+        v.autocapitalizationType = .none
+        v.smartQuotesType = .no
+        v.smartDashesType = .no
+        v.backgroundColor = .clear
+        v.textContainerInset = UIEdgeInsets(top: 8, left: 2, bottom: 8, right: 2)
+        v.delegate = context.coordinator
+        v.text = text
+        return v
+    }
+
+    func updateUIView(_ v: UITextView, context: Context) {
+        context.coordinator.parent = self
+        if v.text != text { v.text = text }
+        if let label = insert {
+            DispatchQueue.main.async {
+                context.coordinator.insertSection(label, in: v)
+                insert = nil
+            }
+        }
+    }
+
+    final class Coordinator: NSObject, UITextViewDelegate {
+        var parent: ChartTextEditor
+        init(_ p: ChartTextEditor) { parent = p }
+
+        func textViewDidChange(_ v: UITextView) { parent.text = v.text }
+
+        /// The label goes on the cursor's line if it's empty, otherwise just above that line.
+        func insertSection(_ label: String, in v: UITextView) {
+            let ns = (v.text ?? "") as NSString
+            let cursor = min(v.selectedRange.location, ns.length)
+            let line = ns.lineRange(for: NSRange(location: cursor, length: 0))
+            let lineText = ns.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines)
+            let tag = "[\(label)]"
+            var replaced: NSString
+            var caret: Int
+            if lineText.isEmpty {
+                let ending = ns.substring(with: line).hasSuffix("\n") ? "\n" : (line.location + line.length >= ns.length ? "\n" : "")
+                replaced = ns.replacingCharacters(in: line, with: tag + (ending.isEmpty ? "\n" : ending)) as NSString
+                caret = line.location + tag.count + 1
+            } else {
+                let needsGap = line.location > 1 && ns.substring(with: NSRange(location: line.location - 2, length: 2)) != "\n\n"
+                let ins = (needsGap && line.location > 0 ? "\n" : "") + tag + "\n"
+                replaced = ns.replacingCharacters(in: NSRange(location: line.location, length: 0), with: ins) as NSString
+                caret = line.location + (ins as NSString).length
+            }
+            v.text = replaced as String
+            v.selectedRange = NSRange(location: min(caret, replaced.length), length: 0)
+            parent.text = v.text
+            v.becomeFirstResponder()
+        }
+    }
+}
+
+/// Add a Key (or edit a key's note): pick a key and write a note, e.g. "Male key".
+struct AddKeySheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let songKey: String
+    let existing: [String]
+    var editing: String? = nil
+    var note: String = ""
+    var onSave: (String, String) -> Void
+
+    @State private var mode = "Major"
+    @State private var picked = ""
+    @State private var text = ""
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if editing == nil {
+                    Section("Key") {
+                        Picker("Major or minor", selection: $mode) {
+                            Text("Major").tag("Major"); Text("Minor").tag("Minor")
+                        }
+                        .pickerStyle(.segmented)
+                        .onChange(of: mode) { picked = "" }
+                        let options = (mode == "Minor" ? MusicKeys.minor : MusicKeys.major).filter { $0 != songKey && !existing.contains($0) }
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 6), spacing: 6) {
+                            ForEach(options, id: \.self) { k in
+                                Button(Song.shortKey(k)) { picked = k }
+                                    .font(.subheadline.weight(.semibold))
+                                    .frame(maxWidth: .infinity, minHeight: 36)
+                                    .foregroundStyle(picked == k ? Theme.accentLight : .primary)
+                                    .background(picked == k ? Theme.accent.opacity(0.25) : Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+                                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(picked == k ? Theme.accent : .clear))
+                                    .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+                Section("Note") {
+                    TextField("e.g. Male key · Sunday team · Youth", text: $text)
+                }
+            }
+            .navigationTitle(editing.map { "Key of \(Song.shortKey($0))" } ?? "Add a Key")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(editing == nil ? "Save Key" : "Save Note") {
+                        onSave(editing ?? picked, text.trimmingCharacters(in: .whitespaces)); dismiss()
+                    }
+                    .disabled(editing == nil && picked.isEmpty)
+                }
+            }
+            .onAppear {
+                text = note
+                mode = (editing ?? songKey).contains("Minor") ? "Minor" : "Major"
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}

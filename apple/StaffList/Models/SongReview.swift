@@ -41,14 +41,13 @@ struct SongReview: Codable, Hashable, Sendable {
     }
 
     struct Check: Identifiable, Hashable { let key: String; let label: String; let step: Int; let hint: String; var id: String { key } }
-    /// Steps: 1 Lyrics, 2 Slides, 3 Arrangement, 4 Chords, 5 Details.
+    /// Steps: 1 Chord Chart, 2 Slides, 3 Arrangement, 4 Details (same as src/lib/songReview.js).
     static let checks: [Check] = [
-        Check(key: "lyrics", label: "Lyrics", step: 1, hint: "Words are right and sections are labeled"),
-        Check(key: "slides", label: "Slides", step: 2, hint: "Lines per slide look right"),
+        Check(key: "lyrics", label: "Chord Chart", step: 1, hint: "Song details, key, words, chords and section labels"),
+        Check(key: "slides", label: "Slides", step: 2, hint: "Lines per slide, long lines, translation"),
         Check(key: "arrangement", label: "Arrangement", step: 3, hint: "Section order matches how you sing it"),
-        Check(key: "chords", label: "Chords", step: 4, hint: "Chords line up and are right"),
-        Check(key: "details", label: "Details", step: 5, hint: "Artist, CCLI, YouTube link"),
-        Check(key: "key", label: "Key, Tempo & Filters", step: 5, hint: "Key, BPM, other keys, themes, occasion, language"),
+        Check(key: "details", label: "Details", step: 4, hint: "Worship leader notes"),
+        Check(key: "key", label: "Keys & Filters", step: 4, hint: "Other keys, preferred key, themes, occasion, language"),
     ]
 
     var doneCount: Int { Self.checks.filter { checks[$0.key] == true }.count }
@@ -77,12 +76,12 @@ struct SongReview: Codable, Hashable, Sendable {
         let hasChord = chart.components(separatedBy: "\n").contains { l in
             chordRx?.firstMatch(in: l, range: NSRange(l.startIndex..., in: l)) != nil
         }
-        if !hasChord { h["chords", default: []].append("No chords yet") }
-        if key.isEmpty { h["key", default: []].append("No key set") }
-        if bpm.trimmingCharacters(in: .whitespaces).isEmpty { h["key", default: []].append("No tempo (BPM)") }
-        if artist.trimmingCharacters(in: .whitespaces).isEmpty { h["details", default: []].append("No artist") }
-        if ccli.trimmingCharacters(in: .whitespaces).isEmpty { h["details", default: []].append("No CCLI number") }
-        if !language.isEmpty, language != "English", !hasTranslation { h["key", default: []].append("\(language) song with no translation") }
+        if !hasChord { h["lyrics", default: []].append("No chords yet") }
+        if key.isEmpty { h["lyrics", default: []].append("No key set") }
+        if bpm.trimmingCharacters(in: .whitespaces).isEmpty { h["lyrics", default: []].append("No tempo (BPM)") }
+        if artist.trimmingCharacters(in: .whitespaces).isEmpty { h["lyrics", default: []].append("No artist") }
+        if ccli.trimmingCharacters(in: .whitespaces).isEmpty { h["lyrics", default: []].append("No CCLI number") }
+        if !language.isEmpty, language != "English", !hasTranslation { h["slides", default: []].append("\(language) song with no translation") }
         return h
     }
 }

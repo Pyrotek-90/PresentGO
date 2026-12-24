@@ -106,7 +106,7 @@ const DIATONIC = {
 }
 const NOTE_OPTIONS = ['C', 'C#', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B']
 // "+ Add" row that turns into a small text box (Enter or tapping away adds it).
-function AddRow({ placeholder, onAdd, list }) {
+function AddRow({ placeholder, onAdd, list, label = 'Add' }) {
   const [open, setOpen] = useState(false)
   const [val, setVal] = useState('')
   const done = () => { const v = val.trim(); if (v) onAdd(v); setVal(''); setOpen(false) }
@@ -117,7 +117,7 @@ function AddRow({ placeholder, onAdd, list }) {
   ) : (
     <button type="button" onClick={() => setOpen(true)}
       className="w-full flex items-center gap-1.5 px-2 h-8 rounded-lg border border-dashed border-border text-xs text-muted hover:text-[#f5f5f5]">
-      <Plus size={11} /> Add
+      <Plus size={11} /> {label}
     </button>
   )
 }
@@ -1762,8 +1762,14 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
             <div className="grid grid-cols-3 gap-2 pt-1 border-t border-border">
               <div className="min-w-0 space-y-1 pt-2">
                 <p className="text-[10px] font-semibold uppercase tracking-widest text-muted px-1">Themes</p>
-                {[...THEMES, ...themes.filter(t => !THEMES.includes(t))].map(t => (
+                {[...THEMES, ...themes.filter(t => !THEMES.includes(t))].map(t => THEMES.includes(t) ? (
                   <Row key={t} on={themes.includes(t)} onClick={() => setThemes(prev => (prev.includes(t) ? prev.filter(x => x !== t) : [...prev, t]))}>{t}</Row>
+                ) : (
+                  <div key={t} className="flex items-center gap-0.5">
+                    <div className="flex-1 min-w-0"><Row on onClick={() => {}}>{t}</Row></div>
+                    <button type="button" onClick={() => setThemes(prev => prev.filter(x => x !== t))} aria-label={`Delete theme ${t}`} title="Delete"
+                      className="w-6 h-8 shrink-0 flex items-center justify-center rounded-lg text-muted hover:text-red-400 hover:bg-[#2e2e2e]"><X size={12} /></button>
+                  </div>
                 ))}
                 {addingTheme ? (
                   <input autoFocus className="input !h-8 !py-0 !px-2 text-xs" placeholder="New theme"
@@ -1772,16 +1778,23 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
                 ) : (
                   <button type="button" onClick={() => setAddingTheme(true)}
                     className="w-full flex items-center gap-1.5 px-2 h-8 rounded-lg border border-dashed border-border text-xs text-muted hover:text-[#f5f5f5]">
-                    <Plus size={11} /> Add
+                    <Plus size={11} /> Theme
                   </button>
                 )}
               </div>
               <div className="min-w-0 space-y-1 pt-2">
                 <p className="text-[10px] font-semibold uppercase tracking-widest text-muted px-1">Occasion</p>
-                {[...OCCASIONS, ...customOcc].map(o => (
+                {OCCASIONS.map(o => (
                   <Row key={o} tone="amber" on={occasions.includes(o)} onClick={() => setOccasions(prev => (prev.includes(o) ? prev.filter(x => x !== o) : [...prev, o]))}>{o}</Row>
                 ))}
-                <AddRow placeholder="New occasion" onAdd={v => {
+                {customOcc.map(o => (
+                  <div key={o} className="flex items-center gap-0.5">
+                    <div className="flex-1 min-w-0"><Row tone="amber" on onClick={() => {}}>{o}</Row></div>
+                    <button type="button" onClick={() => setOccasions(prev => prev.filter(x => x !== o))} aria-label={`Delete occasion ${o}`} title="Delete"
+                      className="w-6 h-8 shrink-0 flex items-center justify-center rounded-lg text-muted hover:text-red-400 hover:bg-[#2e2e2e]"><X size={12} /></button>
+                  </div>
+                ))}
+                <AddRow label="Occasion" placeholder="New occasion" onAdd={v => {
                   const o = OCCASIONS.find(x => x.toLowerCase() === v.toLowerCase()) || v
                   setOccasions(prev => (prev.includes(o) ? prev : [...prev, o]))
                 }} />

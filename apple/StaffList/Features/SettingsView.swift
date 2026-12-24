@@ -97,6 +97,7 @@ struct SettingsView: View {
                         .fixedSize()
                     }
                     CalendarSyncRows()
+                    LeaderNotesSettingRow()
                     if !session.teams.isEmpty {
                         // Each team with its color right here; tap to change colors or switch teams.
                         NavigationLink { MyTeamsView() } label: {
@@ -437,6 +438,8 @@ struct CalendarSyncRows: View {
     @State private var error: String?
     @State private var copied = false
     @State private var confirmReset = false
+    /// Once it's set up, the link and buttons fold away behind "Link & options".
+    @State private var showDetails = false
 
     private struct Row: Codable { let token: String }
 
@@ -469,9 +472,26 @@ struct CalendarSyncRows: View {
             Text("Calendar sync is part of Pro. Your calendar stops updating while your team isn't on Pro.")
                 .font(.caption).foregroundStyle(.orange)
         }
-        if token != nil && pro {
+        if token != nil && pro && !showDetails {
+            Button { withAnimation { showDetails = true } } label: {
+                HStack {
+                    Label("On — your sets are in your calendar", systemImage: "checkmark").foregroundStyle(.green)
+                    Spacer()
+                    Text("Link & options").foregroundStyle(.secondary)
+                    Image(systemName: "chevron.down").foregroundStyle(.secondary)
+                }
+                .font(.caption)
+            }
+            .buttonStyle(.borderless)
+        }
+        if token != nil && pro && showDetails {
             VStack(alignment: .leading, spacing: 10) {
-                Text("Your private subscription link").font(.caption).foregroundStyle(.secondary)
+                HStack {
+                    Text("Your private subscription link").font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Button { withAnimation { showDetails = false } } label: { Label("Hide", systemImage: "chevron.up").font(.caption) }
+                        .buttonStyle(.borderless).foregroundStyle(.secondary)
+                }
                 HStack(spacing: 8) {
                     Text(httpsLink)
                         .font(.caption.monospaced()).lineLimit(1).truncationMode(.middle)
@@ -544,6 +564,7 @@ struct CalendarSyncRows: View {
                 let row: Row = try await supabase.from("calendar_tokens").insert(["user_id": user.id.uuidString.lowercased()])
                     .select("token").single().execute().value
                 token = row.token
+                showDetails = true   // just turned on: show how to add it
             } else {
                 try await supabase.from("calendar_tokens").delete().eq("user_id", value: user.id).execute()
                 token = nil
@@ -787,6 +808,33 @@ struct PrefLabel<Content: View>: View {
             content.lineLimit(2)
         } else {
             Label { content } icon: { Image(systemName: icon) }
+        }
+    }
+}
+
+/// Team setting (admins): only the team's leaders see Worship Leader notes — a song's notes in the
+/// Song Viewer and the set's Worship Leader Note items (like LeaderNotesSetting in Settings.jsx).
+struct LeaderNotesSettingRow: View {
+    @Environment(SessionStore.self) private var session
+    @State private var error: String?
+
+    var body: some View {
+        if let team = session.currentTeam, team.role == "admin" {
+            Toggle(isOn: Binding(get: { session.leaderNotesHidden.contains(team.id) }, set: { on in
+                Task {
+                    error = nil
+                    do { try await session.setLeaderNotesHidden(on, team: team.id) } catch { self.error = "Couldn't save — try again." }
+                }
+            })) {
+                PrefLabel(icon: "note.text") {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Only Leaders See Worship Leader Notes")
+                        Text("For \(team.name): song notes and the set's Worship Leader Notes are hidden from others added to a set. Admins and leaders still see them.")
+                            .font(.caption).foregroundStyle(.secondary)
+                        if let error { Text(error).font(.caption).foregroundStyle(.red) }
+                    }
+                }
+            }
         }
     }
 }
