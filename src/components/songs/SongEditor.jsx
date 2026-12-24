@@ -9,6 +9,8 @@ import { parseKey, formatKey, transposeKeyOptions, hasChords, transposeChart } f
 import { reconcileChart, replaceSectionInRaw, lyricsFromChart } from '../../lib/chart'
 import { parseChordPro, looksLikeChordPro } from '../../lib/chordpro'
 import ArrangementBuilder from './ArrangementBuilder'
+import { LeaderNoteSheet, writeLeaderNote } from './SongNotes'
+import { leaderNoteOf } from '../../lib/songNotes'
 import { looksNonEnglish, guessLanguage } from '../../lib/language'
 import { translationForSlides } from '../../lib/translationLines'
 import { breakFor, isLong, lineKey, slideTextSize, SMALL_TEXT } from '../../lib/lineBreaks'
@@ -17,11 +19,11 @@ import { THEMES, OCCASIONS, LANGUAGES, DEFAULT_LIBRARY_LANGUAGE, songThemes, son
 import {
   X, Wand2, Plus, Trash2, SplitSquareHorizontal,
   ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Search, Loader2, Lock,
-  ChevronDown, Tag, Sparkles, ListOrdered, Check, Music2, ChevronRight, Youtube, ExternalLink, FileUp, Save, Star, Languages, Play, Pencil,
+  ChevronDown, Tag, Sparkles, ListOrdered, Check, Music2, ChevronRight, Youtube, ExternalLink, FileUp, Save, Star, Languages, Play, Pencil, NotebookPen, Guitar,
 } from 'lucide-react'
 
 // ─── Add Key: pick a key and a note (e.g. "Male key", "Sunday team") ───────────
-function AddKeyDialog({ songKey, existing, editing, note: startNote, saving, onClose, onSave }) {
+function AddKeyDialog({ songKey, existing, editing, note: startNote, saving, onClose, onSave, preferred, onPreferred, onRemove }) {
   const songMode = parseKey(songKey)?.mode || 'Major'
   const [mode, setMode] = useState(editing ? (parseKey(editing)?.mode || songMode) : songMode)
   const options = editing ? [editing] : transposeKeyOptions(songKey, mode).filter(k => !existing.includes(k))
@@ -64,8 +66,42 @@ function AddKeyDialog({ songKey, existing, editing, note: startNote, saving, onC
           className="btn-primary w-full flex items-center justify-center gap-1.5 disabled:opacity-40">
           {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />} {editing ? 'Save Note' : 'Save Key'}
         </button>
+        {editing && (onPreferred || onRemove) && (
+          <div className="flex items-center gap-2 pt-1">
+            {onPreferred && (preferred
+              ? <span className="text-xs text-accent-light flex items-center gap-1"><Star size={12} fill="currentColor" /> Preferred key</span>
+              : <button type="button" onClick={onPreferred} className="h-8 px-3 rounded-lg border border-border text-xs text-muted hover:text-accent-light hover:border-accent/40 flex items-center gap-1"><Star size={12} /> Make preferred</button>)}
+            {onRemove && <button type="button" onClick={onRemove} className="ml-auto h-8 px-3 rounded-lg text-xs text-muted hover:text-red-400 flex items-center gap-1"><Trash2 size={12} /> Remove key</button>}
+          </div>
+        )}
       </div>
     </div>
+  )
+}
+
+const ytIdOf = url => (url || '').match(/(?:youtu\.be\/|v=|embed\/|shorts\/)([\w-]{11})/)?.[1] || ''
+
+// A label column and its fields beside it, to keep each section compact.
+function FieldRow({ label, children, top = false }) {
+  return (
+  <div className={`grid grid-cols-[5.5rem_minmax(0,1fr)] sm:grid-cols-[7rem_minmax(0,1fr)] gap-x-3 py-2 ${top ? 'items-start' : 'items-center'}`}>
+    <p className={`text-[11px] font-semibold uppercase tracking-wider text-muted ${top ? 'pt-1.5' : ''}`}>{label}</p>
+    <div className="min-w-0">{children}</div>
+  </div>
+  )
+}
+function Chip({ on, onClick, tone = 'accent', children, onRemove, removeLabel }) {
+  return (
+  <span className={`inline-flex items-center h-7 rounded-full border text-xs transition-colors ${
+    on ? (tone === 'amber' ? 'border-amber-500/60 bg-amber-500/15 text-amber-200' : 'border-accent bg-accent/20 text-accent-light')
+       : 'border-border text-muted hover:text-[#f5f5f5] hover:border-[#555]'}`}>
+    <button type="button" aria-pressed={on} onClick={onClick} className={`h-full flex items-center gap-1 ${onRemove ? 'pl-2.5 pr-1' : 'px-2.5'}`}>
+      {on && <Check size={11} />}{children}
+    </button>
+    {onRemove && (
+      <button type="button" onClick={onRemove} aria-label={removeLabel} title="Delete" className="h-full pr-2 pl-0.5 text-current opacity-60 hover:opacity-100 hover:text-red-400"><X size={11} /></button>
+    )}
+  </span>
   )
 }
 
@@ -73,8 +109,7 @@ function AddKeyDialog({ songKey, existing, editing, note: startNote, saving, onC
 const STEPS = [
   { num: 1, label: 'Chord Chart' },
   { num: 2, label: 'Slides'      },
-  { num: 3, label: 'Arrangement' },
-  { num: 4, label: 'Details'     },
+  { num: 3, label: 'Details'     },
 ]
 
 // ─── Chord chart data ─────────────────────────────────────────────────────────
@@ -569,7 +604,7 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
 
   // Step navigation
   const [step, setStep]             = useState(1)
-  const [maxReached, setMaxReached] = useState(song ? 4 : 1)
+  const [maxReached, setMaxReached] = useState(song ? 3 : 1)
 
   // Needs Review (imported songs): checks tick as each step is visited; the leader can change them.
   const [review, setReview]         = useState(song?.metadata?.review || null)
@@ -646,7 +681,12 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
   // "Edit in" key: the chart can be shown (and edited) in another key; it's saved back in the song's key.
   const [editKey, setEditKey] = useState('')
   const [viewText, setViewText] = useState('')
-  const [notes, setNotes] = useState(song?.metadata?.leader_notes || '')
+  // Notes saved with the song: the Worship Leader Note (AI-written, editable) and the Band Note.
+  const [leaderNote, setLeaderNote] = useState(() => leaderNoteOf(song?.metadata))
+  const [bandNote, setBandNote] = useState(song?.metadata?.band_note || '')
+  const [noteSheet, setNoteSheet] = useState(null)        // null | 'view' | 'edit'
+  const [noteBusy, setNoteBusy] = useState(false)
+  const [noteErr, setNoteErr] = useState(null)
   const [addKeyOpen, setAddKeyOpen] = useState(false)
   const [chordInput, setChordInput] = useState('')
   // Key selector components — parsed from saved songKey on edit
@@ -678,6 +718,10 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
   const [preferredKey, setPreferredKey] = useState(song?.metadata?.preferred_key || '')
   const [youtubeUrl, setYoutubeUrl] = useState(song?.metadata?.youtube_url || '')
   const [ytOpen, setYtOpen] = useState(false)
+  // The linked video's title and channel, shown with its thumbnail the way YouTube shows it.
+  const [ytInfo, setYtInfo] = useState(() => song?.metadata?.youtube_title
+    ? { id: (song.metadata.youtube_url || '').match(/(?:youtu\.be\/|v=|embed\/|shorts\/)([\w-]{11})/)?.[1], title: song.metadata.youtube_title, channel: song.metadata.youtube_channel || '' }
+    : null)
   const [yt, setYt] = useState({ status: 'idle', results: [] }) // idle | loading | done | error | unconfigured
   const [wantTransposed, setWantTransposed] = useState(false) // key picker open
   const [pendingKeys, setPendingKeys] = useState([])
@@ -1122,13 +1166,17 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
         auto_line_breaks: autoBreaks,
         key: songKey,
         chord_chart: chartNow,
-        leader_notes: notes.trim(),
+        leader_note: leaderNote,
+        leader_notes: '',
+        band_note: bandNote.trim(),
         bpm,
         themes,
         occasions,
         rotation: rotation === true,
         author,
         youtube_url: youtubeUrl.trim(),
+        youtube_title: ytInfo && ytInfo.id === ytIdOf(youtubeUrl) ? ytInfo.title : '',
+        youtube_channel: ytInfo && ytInfo.id === ytIdOf(youtubeUrl) ? ytInfo.channel : '',
         original_key: songKey,
         transposed_keys: tKeys,
         key_notes: Object.fromEntries(Object.entries(opts.notes || keyNotes).filter(([k, v]) => v && (k === songKey || tKeys.includes(k)))),
@@ -1461,7 +1509,7 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
     )
   }
 
-  const renderStep3 = () => {
+  const songOrderSection = () => {
     if (sectionOrder.length === 0) return (
       <div className="text-center py-10 text-muted space-y-3">
         <ListOrdered size={32} className="mx-auto opacity-30" />
@@ -1485,7 +1533,7 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
     )
   }
 
-  const youtubeId = (url => url.match(/(?:youtu\.be\/|v=|embed\/|shorts\/)([\w-]{11})/)?.[1])(youtubeUrl)
+  const youtubeId = ytIdOf(youtubeUrl)
   const ytSearchPage = `https://www.youtube.com/results?search_query=${encodeURIComponent(`${title} ${artist}`.trim())}`
 
   const findOnYoutube = async () => {
@@ -1539,8 +1587,8 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
 
   const songDetailsRow = () => (
     <>
-      {/* Song details on one line: key (set on the Chords step), tempo, CCLI # */}
-      <div className="grid grid-cols-2 sm:grid-cols-[minmax(0,1.6fr)_1fr_1fr_1fr] gap-1.5 sm:gap-2">
+      {/* Song details on one line: key, tempo, CCLI # (the recording is on the Details step) */}
+      <div className="grid grid-cols-[minmax(0,1.6fr)_1fr_1fr] gap-1.5 sm:gap-2">
         <div className="h-9 min-w-0 flex items-center gap-0.5 px-1 rounded-lg border border-border bg-card" title="The key the chart is written in">
           <span className="text-[9px] uppercase tracking-normal sm:tracking-wider text-muted shrink-0 px-0.5">Key</span>
           <select className="min-w-0 flex-1 bg-transparent text-sm font-semibold focus:outline-none" value={keyRoot} onChange={e => handleRoot(e.target.value)} aria-label="Key note">
@@ -1571,24 +1619,61 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
           <input className="w-full min-w-0 max-w-[4.5rem] bg-transparent text-[13px] sm:text-sm font-semibold tracking-tight sm:tracking-normal focus:outline-none placeholder:font-normal placeholder:text-muted/40" inputMode="numeric" placeholder={hint("22025")} value={ccliNumber}
             onChange={e => setCcliNumber(e.target.value.replace(/[^\d]/g, ''))} />
         </label>
-        {youtubeId && !ytOpen ? (
-          <div className="h-9 min-w-0 flex rounded-lg overflow-hidden border border-red-500/50">
-            <a href={youtubeUrl} target="_blank" rel="noreferrer" title="Play on YouTube (new tab)" aria-label="Play on YouTube"
-              className="flex-1 min-w-0 flex items-center justify-center gap-1.5 bg-red-600 hover:bg-red-500 text-white text-xs font-semibold">
-              <Play size={13} fill="currentColor" /> <span className="hidden sm:inline">YouTube</span>
-            </a>
-            <button type="button" onClick={() => setYtOpen(true)} title="Change YouTube link" aria-label="Change YouTube link"
-              className="w-6 sm:w-8 shrink-0 flex items-center justify-center text-red-300 hover:text-white hover:bg-red-600/40"><Pencil size={11} /></button>
-          </div>
-        ) : (
-          <button type="button" onClick={() => setYtOpen(o => !o)} aria-expanded={ytOpen} title="Link a YouTube video" aria-label="Link a YouTube video"
-            className={`h-9 min-w-0 flex items-center justify-center gap-1 px-1 sm:px-1.5 rounded-lg border text-xs transition-colors ${ytOpen ? 'border-red-500/60 bg-red-500/10 text-red-300' : 'border-dashed border-border text-muted hover:text-[#f5f5f5] hover:border-red-500/50'}`}>
-            <Youtube size={14} className="text-red-400 shrink-0" /> <span className="truncate">Link</span>
-          </button>
-        )}
       </div>
+
+    </>
+  )
+
+  // ── Details step: recording, song order, notes, keys, song filters ───────────
+  // The linked video's title and channel: from the search result, or looked up for a pasted link.
+  useEffect(() => {
+    const id = ytIdOf(youtubeUrl)
+    if (!id || ytInfo?.id === id) return
+    let gone = false
+    const t = setTimeout(async () => {
+      try {
+        const res = await fetch('/api/youtube-search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) })
+        const json = await res.json().catch(() => ({}))
+        if (!gone && res.ok && json.title) setYtInfo({ id, title: json.title, channel: json.channel || '' })
+      } catch { /* the thumbnail still shows */ }
+    }, 400)
+    return () => { gone = true; clearTimeout(t) }
+  }, [youtubeUrl])   // eslint-disable-line react-hooks/exhaustive-deps
+
+  const recordingCard = () => {
+    const info = ytInfo?.id === youtubeId ? ytInfo : null
+    return (
+      <div className="rounded-xl border border-border bg-card p-3 space-y-2">
+        <div className="flex items-center gap-2">
+          <Youtube size={15} className="text-red-400" />
+          <p className="text-sm font-semibold mr-auto">Recording</p>
+          {youtubeId && !ytOpen && (
+            <button type="button" onClick={() => setYtOpen(true)} className="h-7 px-2.5 rounded-lg border border-border text-xs text-muted hover:text-[#f5f5f5] flex items-center gap-1"><Pencil size={11} /> Change</button>
+          )}
+        </div>
+        {youtubeId && !ytOpen ? (
+          <a href={youtubeUrl} target="_blank" rel="noreferrer" title="Open on YouTube (new tab)"
+            className="flex gap-3 rounded-lg hover:bg-[#1a1a1a] p-1 -m-1 transition-colors group">
+            <span className="relative shrink-0 w-40 sm:w-48 aspect-video rounded-lg overflow-hidden bg-black">
+              <img src={`https://i.ytimg.com/vi/${youtubeId}/mqdefault.jpg`} alt="" className="w-full h-full object-cover" />
+              <span className="absolute inset-0 flex items-center justify-center">
+                <span className="w-10 h-7 rounded-lg bg-red-600/90 group-hover:bg-red-600 flex items-center justify-center"><Play size={13} fill="white" className="text-white" /></span>
+              </span>
+            </span>
+            <span className="min-w-0 py-0.5">
+              <span className="block text-sm font-semibold leading-snug line-clamp-2">{info?.title || title || 'YouTube video'}</span>
+              <span className="block text-xs text-muted mt-1 truncate">{info?.channel || artist}</span>
+              <span className="block text-[11px] text-muted/70 mt-1">Plays from the Song Library's Song Viewer, for practice</span>
+            </span>
+          </a>
+        ) : !ytOpen ? (
+          <button type="button" onClick={() => setYtOpen(true)}
+            className="w-full h-16 rounded-lg border border-dashed border-border text-sm text-muted hover:text-[#f5f5f5] hover:border-red-500/50 flex items-center justify-center gap-2">
+            <Youtube size={16} className="text-red-400" /> Link a YouTube recording
+          </button>
+        ) : null}
       {ytOpen && (
-        <div className="rounded-xl border border-red-500/30 bg-card p-3 space-y-2 -mt-2">
+        <div className="rounded-xl border border-red-500/30 bg-surface/60 p-3 space-y-2">
           <div className="flex flex-wrap gap-2">
             <input className="input flex-1 min-w-[12rem] !h-9 text-sm" placeholder="Paste a YouTube link, or find one →" autoFocus
               value={youtubeUrl} onChange={e => setYoutubeUrl(e.target.value)} />
@@ -1607,7 +1692,7 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
             <ul className="space-y-1">
               {yt.results.map(v => (
                 <li key={v.id}>
-                  <button type="button" onClick={() => { setYoutubeUrl(`https://www.youtube.com/watch?v=${v.id}`); setYt({ status: 'idle', results: [] }) }}
+                  <button type="button" onClick={() => { setYoutubeUrl(`https://www.youtube.com/watch?v=${v.id}`); setYtInfo({ id: v.id, title: v.title, channel: v.channel }); setYt({ status: 'idle', results: [] }) }}
                     className="w-full flex items-center gap-2.5 p-1.5 rounded-lg border border-border hover:border-accent/50 hover:bg-[#1a1a1a] text-left transition-colors">
                     {v.thumbnail && <img src={v.thumbnail} alt="" className="w-16 h-9 rounded object-cover shrink-0" />}
                     <span className="min-w-0">
@@ -1631,24 +1716,95 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
           {youtubeUrl && !youtubeId && <p className="text-[11px] text-amber-400/90">That doesn't look like a YouTube video link.</p>}
         </div>
       )}
+      </div>
+    )
+  }
 
+  const createLeaderNote = async () => {
+    setNoteBusy(true); setNoteErr(null)
+    try {
+      const chartNow = step === 1 ? commitView() : chordChart
+      const note = await writeLeaderNote({ title: title.trim(), artist: artist.trim(), lyrics: chartNow.trim() ? lyricsFromChart(chartNow) : rawLyrics })
+      setLeaderNote(note)
+      setNoteSheet('view')
+    } catch (e) { setNoteErr(e.message || 'Could not write the note.') }
+    setNoteBusy(false)
+  }
+
+  const notesCards = () => (
+    <>
+      <div className="rounded-xl border border-border bg-card p-3 space-y-2">
+        <div className="flex items-center gap-2">
+          <NotebookPen size={15} className="text-amber-300" />
+          <p className="text-sm font-semibold mr-auto">Worship Leader Note</p>
+          {leaderNote && (
+            <>
+              <button type="button" onClick={() => setNoteSheet('edit')} className="h-7 px-2.5 rounded-lg border border-border text-xs text-muted hover:text-[#f5f5f5] flex items-center gap-1"><Pencil size={11} /> Edit</button>
+              <button type="button" onClick={() => setLeaderNote(null)} aria-label="Remove the Worship Leader Note" title="Remove"
+                className="w-7 h-7 rounded-lg flex items-center justify-center text-muted hover:text-red-400 hover:bg-[#2e2e2e]"><Trash2 size={13} /></button>
+            </>
+          )}
+        </div>
+        {leaderNote ? (
+          <button type="button" onClick={() => setNoteSheet('view')} className="w-full text-left rounded-lg bg-surface/60 hover:bg-[#1a1a1a] p-2.5 space-y-1 transition-colors">
+            <p className="text-sm leading-snug line-clamp-3 text-gray-200">{leaderNote.summary || leaderNote.reflection}</p>
+            {leaderNote.verses?.length > 0 && <p className="text-[11px] text-muted truncate">{leaderNote.verses.map(v => v.reference).join(' · ')}</p>}
+          </button>
+        ) : (
+          <div className="space-y-1.5">
+            <p className="text-[11px] text-muted leading-snug">A summary, a reflection and 2–3 Scripture verses for leading this song. Saved with the song and opened from the note button in the Song Viewer.</p>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => requirePro('AI Worship Leader Notes') && createLeaderNote()} disabled={noteBusy || (pro && !title.trim())}
+                className={`btn-primary !h-8 !py-0 !px-3 text-sm flex items-center gap-1.5 disabled:opacity-50 ${locked(pro)}`}>
+                {noteBusy ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />} {noteBusy ? 'Writing…' : 'Create with AI'}
+              </button>
+              <button type="button" onClick={() => { setLeaderNote({ summary: '', reflection: '', verses: [] }); setNoteSheet('edit') }} disabled={noteBusy}
+                className="btn-secondary !h-8 !py-0 !px-3 text-sm flex items-center gap-1.5"><Pencil size={12} /> Write my own</button>
+            </div>
+          </div>
+        )}
+        {noteErr && <p className="text-xs text-red-400">{noteErr}</p>}
+      </div>
+
+      <div className="rounded-xl border border-border bg-card p-3 space-y-1.5">
+        <div className="flex items-center gap-2">
+          <Guitar size={15} className="text-sky-300" />
+          <p className="text-sm font-semibold mr-auto">Band Note</p>
+          <p className="text-[11px] text-muted">Everyone in the set sees it</p>
+        </div>
+        <textarea className="input resize-y text-sm min-h-[4.5rem]" value={bandNote} onChange={e => setBandNote(e.target.value)}
+          placeholder="e.g. Keys only on V1 · drums in at the chorus · tag the last chorus twice" />
+      </div>
+
+      {noteSheet && leaderNote && (
+        <LeaderNoteSheet key={noteSheet} note={leaderNote} title={title} artist={artist} canEdit startEditing={noteSheet === 'edit'}
+          onSave={async note => { setLeaderNote(note.summary || note.reflection || note.verses.length ? note : null) }}
+          onClose={() => { setNoteSheet(null); setLeaderNote(n => (n && (n.summary || n.reflection || n.verses?.length) ? n : null)) }} />
+      )}
     </>
   )
 
-  const renderStep4 = () => {
-    const effTMode = tMode || keyMode
-    const keyOptions = transposeKeyOptions(songKey, effTMode)
-    const origNote = keyRoot && keyRoot !== 'Nashville' ? keyRoot + keyAccidental : ''
-    const setOriginalKey = (note, mode) => {
-      setKeyMode(mode)
-      const k = note ? parseKey(`${note} ${mode}`) : null
-      if (!k) { setKeyRoot(''); setKeyAccidental(''); setSongKey(''); return }
-      setKeyRoot(k.root); setKeyAccidental(k.accidental)
-      setSongKey(formatKey(k.root, k.accidental, k.mode))
-    }
+  const renderStep3 = () => {
     const removeKey = k => setTransposedKeys(prev => prev.filter(x => x !== k))
+    const others = transposedKeys.filter(k => k !== songKey)
+    const pref = preferredKey && (preferredKey === songKey || transposedKeys.includes(preferredKey)) ? preferredKey : songKey
+    const keyChip = k => (
+      <button key={k} type="button" onClick={() => setAddKeyOpen({ key: k })} title="Note, preferred key, remove"
+        className={`h-8 pl-2.5 pr-2 rounded-lg border flex items-center gap-1.5 text-left transition-colors max-w-full ${pref === k ? 'border-accent/60 bg-accent/10' : 'border-border hover:border-[#555]'}`}>
+        <span className="text-sm font-bold">{shortKeyName(k)}</span>
+        {pref === k && <Star size={11} fill="currentColor" className="text-accent-light shrink-0" aria-label="Preferred" />}
+        {keyNotes[k] && <span className="text-xs text-muted truncate max-w-[10rem]">{keyNotes[k]}</span>}
+        <Pencil size={10} className="text-muted shrink-0" />
+      </button>
+    )
+    const current = language || guessedLanguage || 'English'
+    const main = user?.user_metadata?.library_language || DEFAULT_LIBRARY_LANGUAGE
+    const langs = [...new Set([main, current, ...libraryLanguages])]
+    const customOcc = occasions.filter(o => !OCCASIONS.includes(o))
+    const hiddenBy = [...occasions, ...(current !== main ? [current] : [])]
+
     return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {lookup.status === 'loading' && (
         <div className="flex items-center gap-2 text-xs text-muted"><Loader2 size={12} className="animate-spin" /> Looking up original song details…</div>
       )}
@@ -1659,19 +1815,19 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
         </div>
       )}
 
-      {/* Worship Leader notes, saved with the song */}
-      <div className="rounded-xl border border-border bg-card p-3 space-y-1.5">
-        <div className="flex items-baseline justify-between gap-2">
-          <p className="text-sm font-semibold">Worship Leader Notes</p>
-          <p className="text-[11px] text-muted">Shown from the notes button in the Song Viewer</p>
+      <div className="grid lg:grid-cols-2 gap-4 items-start">
+        <div className="space-y-4 min-w-0">
+          {recordingCard()}
+          {notesCards()}
         </div>
-        <textarea className="input resize-y text-sm min-h-[5rem]" value={notes} onChange={e => setNotes(e.target.value)}
-          placeholder={hint('e.g. Start soft, keys only on V1 · build into the bridge · tag the last chorus twice')} />
+        <div className="min-w-0 space-y-2">
+          {songOrderSection()}
+        </div>
       </div>
 
-      {/* Keys: the song's key, the keys it's sung in (with a note each), and the preferred key */}
-      <div className="rounded-xl border border-border bg-card p-3 space-y-2">
-        <div className="flex items-center gap-2">
+      {/* Keys: label column, keys beside it */}
+      <div className="rounded-xl border border-border bg-card px-3 py-2">
+        <div className="flex items-center gap-2 py-1">
           <p className="text-sm font-semibold mr-auto">Keys</p>
           {keysSaved && <span className="flex items-center gap-1 text-[11px] text-green-400"><Check size={12} /> Saved</span>}
           <button type="button" disabled={!songKey || songKey === 'Nashville Number System'} onClick={() => { setAddKeyOpen(true); setKeysSaved(false) }}
@@ -1680,44 +1836,24 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
           </button>
         </div>
         {!songKey ? (
-          <p className="text-[11px] text-muted">Set the song's Key on the Chord Chart step to add other keys.</p>
+          <p className="text-[11px] text-muted pb-2">Set the song's Key on the Chord Chart step to add other keys.</p>
         ) : (
-          <>
-            <ul className="divide-y divide-border/60" role="radiogroup" aria-label="Preferred key">
-              {[songKey, ...transposedKeys.filter(k => k !== songKey)].map(k => {
-                const original = k === songKey
-                const pref = (preferredKey || songKey) === k
-                return (
-                  <li key={k} className="flex items-center gap-3 py-2">
-                    <div className="min-w-0 flex-1">
-                      <p className="flex items-baseline gap-2">
-                        <span className="text-base font-bold">{shortKeyName(k)}</span>
-                        {original && <span className="text-[10px] uppercase tracking-wider text-muted">Song key</span>}
-                        {pref && <span className="text-[10px] uppercase tracking-wider text-accent-light flex items-center gap-0.5"><Star size={10} fill="currentColor" /> Preferred</span>}
-                      </p>
-                      {keyNotes[k] && <p className="text-xs text-muted truncate">{keyNotes[k]}</p>}
-                    </div>
-                    {!pref && (
-                      <button type="button" role="radio" aria-checked={false} onClick={() => setPreferredKey(k)}
-                        className="text-[11px] text-muted hover:text-accent-light px-2 h-7 rounded-lg border border-border hover:border-accent/40">Make preferred</button>
-                    )}
-                    <button type="button" onClick={() => setAddKeyOpen({ key: k })} aria-label={`Edit note for ${k}`} title="Edit note"
-                      className="w-7 h-7 flex items-center justify-center rounded-lg text-muted hover:text-[#f5f5f5] hover:bg-[#2e2e2e]"><Pencil size={13} /></button>
-                    {original ? <span className="w-7" /> : (
-                      <button type="button" onClick={() => { removeKey(k); if (preferredKey === k) setPreferredKey('') }} aria-label={`Remove ${k}`}
-                        className="w-7 h-7 flex items-center justify-center rounded-lg text-muted hover:text-red-400 hover:bg-[#2e2e2e]"><X size={14} /></button>
-                    )}
-                  </li>
-                )
-              })}
-            </ul>
-            <p className="text-[11px] text-muted">The Song Library opens songs in the preferred key.{transposedKeys.length > 0 && !hasChords(chordChart) ? ' No chords in the chart yet.' : ''}</p>
-          </>
+          <div className="divide-y divide-border/60">
+            <FieldRow label="Song key">{keyChip(songKey)}</FieldRow>
+            <FieldRow label="Other keys">
+              {others.length ? <div className="flex flex-wrap gap-1.5">{others.map(keyChip)}</div>
+                : <p className="text-xs text-muted">None yet — Add Key for a key the team also sings it in.</p>}
+            </FieldRow>
+            <p className="text-[11px] text-muted py-1.5">★ The Song Library opens songs in the preferred key. Tap a key for its note.{others.length > 0 && !hasChords(chordChart) ? ' No chords in the chart yet.' : ''}</p>
+          </div>
         )}
       </div>
       {addKeyOpen && (
         <AddKeyDialog songKey={songKey} existing={transposedKeys} editing={addKeyOpen.key}
           note={addKeyOpen.key ? keyNotes[addKeyOpen.key] || '' : ''} saving={saving}
+          preferred={addKeyOpen.key ? pref === addKeyOpen.key : false}
+          onPreferred={addKeyOpen.key ? () => { setPreferredKey(addKeyOpen.key); setAddKeyOpen(false) } : undefined}
+          onRemove={addKeyOpen.key && addKeyOpen.key !== songKey ? () => { removeKey(addKeyOpen.key); if (preferredKey === addKeyOpen.key) setPreferredKey(''); setAddKeyOpen(false) } : undefined}
           onClose={() => setAddKeyOpen(false)}
           onSave={async (k, note) => {
             const nextKeys = k === songKey || transposedKeys.includes(k) ? transposedKeys : [...transposedKeys, k]
@@ -1728,49 +1864,34 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
           }} />
       )}
 
-      {/* Song Library: rotation, then Themes / Occasion / Language as vertical lists */}
-      {(() => {
-        const current = language || guessedLanguage || 'English'
-        const main = user?.user_metadata?.library_language || DEFAULT_LIBRARY_LANGUAGE
-        const langs = [...new Set([main, current, ...libraryLanguages])]
-        const customOcc = occasions.filter(o => !OCCASIONS.includes(o))
-        const Row = ({ on, onClick, tone = 'accent', children }) => (
-          <button type="button" aria-pressed={on} onClick={onClick}
-            className={`w-full flex items-center gap-1.5 px-1.5 sm:px-2 h-8 rounded-lg border text-xs text-left transition-colors ${
-              on ? (tone === 'amber' ? 'border-amber-500/60 bg-amber-500/15 text-amber-200' : 'border-accent bg-accent/20 text-accent-light')
-                 : 'border-transparent text-muted hover:text-[#f5f5f5] hover:bg-[#232323]'
-            }`}>
-            <span className={`hidden sm:flex w-3.5 h-3.5 shrink-0 rounded items-center justify-center border ${on ? 'border-current' : 'border-border'}`}>{on && <Check size={10} />}</span>
-            <span className="truncate">{children}</span>
-          </button>
-        )
-        const hiddenBy = [...occasions, ...(current !== main ? [current] : [])]
-        return (
-          <div className="rounded-xl border border-border bg-card p-3 space-y-3">
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-sm font-semibold">Add to your Rotation List?</p>
-                <p className="text-[11px] text-muted leading-snug">Songs the team plays regularly. Filter the Song Library to just these.</p>
-              </div>
+      {/* Song Filters: label column, choices beside it */}
+      <div className="rounded-xl border border-border bg-card px-3 py-2">
+        <p className="text-sm font-semibold py-1">Song Filters</p>
+        <div className="divide-y divide-border/60">
+          <FieldRow label="Rotation">
+            <div className="flex items-center gap-3">
               <button type="button" role="switch" aria-checked={rotation === true} aria-label="Add to Rotation List"
                 onClick={() => setRotation(rotation !== true)}
-                className={`relative w-12 h-6 rounded-full transition-colors duration-200 shrink-0 ${rotation === true ? 'bg-accent' : 'bg-stone-400'}`}>
-                <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform duration-200 ${rotation === true ? 'translate-x-6' : 'translate-x-0'}`} />
+                className={`relative w-11 h-6 rounded-full transition-colors duration-200 shrink-0 ${rotation === true ? 'bg-accent' : 'bg-stone-400'}`}>
+                <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform duration-200 ${rotation === true ? 'translate-x-5' : 'translate-x-0'}`} />
               </button>
+              <p className="text-[11px] text-muted leading-snug">On the team's Rotation List — songs played regularly.</p>
             </div>
-
-            <div className="grid grid-cols-3 gap-2 pt-1 border-t border-border">
-              <div className="min-w-0 space-y-1 pt-2">
-                <p className="text-[10px] font-semibold uppercase tracking-widest text-muted px-1">Themes</p>
-                {[...THEMES, ...themes.filter(t => !THEMES.includes(t))].map(t => THEMES.includes(t) ? (
-                  <Row key={t} on={themes.includes(t)} onClick={() => setThemes(prev => (prev.includes(t) ? prev.filter(x => x !== t) : [...prev, t]))}>{t}</Row>
-                ) : (
-                  <div key={t} className="flex items-center gap-0.5">
-                    <div className="flex-1 min-w-0"><Row on onClick={() => {}}>{t}</Row></div>
-                    <button type="button" onClick={() => setThemes(prev => prev.filter(x => x !== t))} aria-label={`Delete theme ${t}`} title="Delete"
-                      className="w-6 h-8 shrink-0 flex items-center justify-center rounded-lg text-muted hover:text-red-400 hover:bg-[#2e2e2e]"><X size={12} /></button>
-                  </div>
-                ))}
+          </FieldRow>
+          <FieldRow label="Language" top>
+            <div className="flex flex-wrap gap-1.5 items-center">
+              {langs.map(l => <Chip key={l} tone={l === main ? 'accent' : 'amber'} on={current === l} onClick={() => setLanguage(l)}>{l}</Chip>)}
+              <div className="w-32"><AddRow placeholder="Language" list="song-languages" onAdd={v => setLanguage(LANGUAGES.find(x => x.toLowerCase() === v.toLowerCase()) || v)} /></div>
+              <datalist id="song-languages">{LANGUAGES.filter(l => !langs.includes(l)).map(l => <option key={l} value={l} />)}</datalist>
+            </div>
+          </FieldRow>
+          <FieldRow label="Themes" top>
+            <div className="flex flex-wrap gap-1.5 items-center">
+              {[...THEMES, ...themes.filter(t => !THEMES.includes(t))].map(t => (
+                <Chip key={t} on={themes.includes(t)} onClick={() => setThemes(prev => (prev.includes(t) ? prev.filter(x => x !== t) : [...prev, t]))}
+                  onRemove={THEMES.includes(t) ? undefined : () => setThemes(prev => prev.filter(x => x !== t))} removeLabel={`Delete theme ${t}`}>{t}</Chip>
+              ))}
+              <div className="w-32">
                 {addingTheme ? (
                   <input autoFocus className="input !h-8 !py-0 !px-2 text-xs" placeholder="New theme"
                     value={themeInput} onChange={e => setThemeInput(e.target.value)} onBlur={() => addTheme(themeInput)}
@@ -1782,57 +1903,41 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
                   </button>
                 )}
               </div>
-              <div className="min-w-0 space-y-1 pt-2">
-                <p className="text-[10px] font-semibold uppercase tracking-widest text-muted px-1">Occasion</p>
-                {OCCASIONS.map(o => (
-                  <Row key={o} tone="amber" on={occasions.includes(o)} onClick={() => setOccasions(prev => (prev.includes(o) ? prev.filter(x => x !== o) : [...prev, o]))}>{o}</Row>
-                ))}
-                {customOcc.map(o => (
-                  <div key={o} className="flex items-center gap-0.5">
-                    <div className="flex-1 min-w-0"><Row tone="amber" on onClick={() => {}}>{o}</Row></div>
-                    <button type="button" onClick={() => setOccasions(prev => prev.filter(x => x !== o))} aria-label={`Delete occasion ${o}`} title="Delete"
-                      className="w-6 h-8 shrink-0 flex items-center justify-center rounded-lg text-muted hover:text-red-400 hover:bg-[#2e2e2e]"><X size={12} /></button>
-                  </div>
-                ))}
-                <AddRow label="Occasion" placeholder="New occasion" onAdd={v => {
-                  const o = OCCASIONS.find(x => x.toLowerCase() === v.toLowerCase()) || v
-                  setOccasions(prev => (prev.includes(o) ? prev : [...prev, o]))
-                }} />
-              </div>
-              <div className="min-w-0 space-y-1 pt-2">
-                <p className="text-[10px] font-semibold uppercase tracking-widest text-muted px-1">Language</p>
-                {langs.map(l => (
-                  <Row key={l} tone={l === main ? 'accent' : 'amber'} on={current === l} onClick={() => setLanguage(l)}>{l}</Row>
-                ))}
-                <AddRow placeholder="Language" list="song-languages" onAdd={v => setLanguage(LANGUAGES.find(x => x.toLowerCase() === v.toLowerCase()) || v)} />
-                <datalist id="song-languages">{LANGUAGES.filter(l => !langs.includes(l)).map(l => <option key={l} value={l} />)}</datalist>
-              </div>
             </div>
-
-            <p className={`text-[11px] leading-snug rounded-lg px-2.5 py-1.5 ${hiddenBy.length ? 'bg-amber-500/10 text-amber-200/90' : 'text-muted'}`}>
-              {hiddenBy.length
-                ? `Hidden from the Song Library's main list (${hiddenBy.join(', ')}). Show it any time from the library's sort menu, or by searching.`
-                : `Occasion songs and songs not in ${main} are hidden from the Song Library's main list.`}
-            </p>
-          </div>
-        )
-      })()}
+          </FieldRow>
+          <FieldRow label="Occasion" top>
+            <div className="flex flex-wrap gap-1.5 items-center">
+              {[...OCCASIONS, ...customOcc].map(o => (
+                <Chip key={o} tone="amber" on={occasions.includes(o)} onClick={() => setOccasions(prev => (prev.includes(o) ? prev.filter(x => x !== o) : [...prev, o]))}
+                  onRemove={OCCASIONS.includes(o) ? undefined : () => setOccasions(prev => prev.filter(x => x !== o))} removeLabel={`Delete occasion ${o}`}>{o}</Chip>
+              ))}
+              <div className="w-32"><AddRow label="Occasion" placeholder="New occasion" onAdd={v => {
+                const o = OCCASIONS.find(x => x.toLowerCase() === v.toLowerCase()) || v
+                setOccasions(prev => (prev.includes(o) ? prev : [...prev, o]))
+              }} /></div>
+            </div>
+          </FieldRow>
+        </div>
+        <p className={`text-[11px] leading-snug rounded-lg px-2.5 py-1.5 mb-1 ${hiddenBy.length ? 'bg-amber-500/10 text-amber-200/90' : 'text-muted'}`}>
+          {hiddenBy.length
+            ? `Hidden from the Song Library's main list (${hiddenBy.join(', ')}). Show it any time from the library's sort menu, or by searching.`
+            : `Occasion songs and songs not in ${main} are hidden from the Song Library's main list.`}
+        </p>
+      </div>
 
       {/* CCLI reminder */}
       <div className="rounded-xl border border-border/50 bg-card/50 p-3 flex items-start gap-3">
         <Lock size={13} className="text-muted shrink-0 mt-0.5" />
-        <div>
-          <p className="text-[11px] text-muted leading-relaxed">
-            Song lyrics are protected by copyright. Verify your church's license at <a href="https://ccli.com" target="_blank" rel="noreferrer" className="underline hover:text-accent-light">ccli.com</a>.
-          </p>
-        </div>
+        <p className="text-[11px] text-muted leading-relaxed">
+          Song lyrics are protected by copyright. Verify your church's license at <a href="https://ccli.com" target="_blank" rel="noreferrer" className="underline hover:text-accent-light">ccli.com</a>.
+        </p>
       </div>
     </div>
     )
   }
 
   // Unsaved-changes guard: closing with edits asks to Save or Discard instead of losing them.
-  const snapshot = JSON.stringify([title, artist, ccliNumber, rawLyrics, chordChart, notes, songKey, bpm, themes, occasions, rotation, transposedKeys, keyNotes, preferredKey, youtubeUrl, linesPerSlide, translations, language, slideTranslation, lineBreaks, autoBreaks])
+  const snapshot = JSON.stringify([title, artist, ccliNumber, rawLyrics, chordChart, leaderNote, bandNote, songKey, bpm, themes, occasions, rotation, transposedKeys, keyNotes, preferredKey, youtubeUrl, linesPerSlide, translations, language, slideTranslation, lineBreaks, autoBreaks])
   const initialSnapshot = useRef(null)
   if (initialSnapshot.current === null) initialSnapshot.current = snapshot
   const dirty = snapshot !== initialSnapshot.current
@@ -1882,7 +1987,6 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
           {step === 1 && renderStep1()}
           {step === 2 && renderStep2()}
           {step === 3 && renderStep3()}
-          {step === 4 && renderStep4()}
 
           {/* Editing on a phone: Back / Delete / Next at the end of the page (X saves and closes) */}
           {editing && (
@@ -1902,7 +2006,7 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
                   <Trash2 size={18} />
                 </button>
               )}
-              {step < 4 ? (
+              {step < 3 ? (
                 <button onClick={() => goTo(step + 1)} disabled={!canAdvance()} aria-label="Next" title="Next" className="ml-auto btn-primary h-10 w-12 !p-0 flex items-center justify-center disabled:opacity-40">
                   <ChevronRight size={20} />
                 </button>
@@ -1950,11 +2054,11 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
               </button>
             )}
 
-            {step < 4 ? (
+            {step < 3 ? (
               <button onClick={() => goTo(step + 1)} disabled={!canAdvance()}
-                aria-label={step === 1 ? 'Next: Slides' : step === 2 ? 'Next: Arrange' : 'Next: Song Details'}
+                aria-label={step === 1 ? 'Next: Slides' : 'Next: Song Details'}
                 className="btn-primary flex items-center justify-center gap-1.5 !px-3 sm:!px-4 h-9 disabled:opacity-40">
-                <span className="hidden sm:inline">{step === 1 ? 'Slides' : step === 2 ? 'Arrange' : 'Song Details'}</span>
+                <span className="hidden sm:inline">{step === 1 ? 'Slides' : 'Song Details'}</span>
                 <ChevronRight size={16} />
               </button>
             ) : (

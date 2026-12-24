@@ -3,6 +3,21 @@ const decode = t => (t || '').replace(/&amp;/g, '&').replace(/&#39;/g, "'").repl
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' })
 
+  // One video's title and channel, to show a linked recording the way YouTube does.
+  // oEmbed needs no API key.
+  const id = String(req.body?.id || '').trim()
+  if (id) {
+    if (!/^[\w-]{11}$/.test(id)) return res.status(400).json({ error: 'bad id' })
+    try {
+      const r = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(`https://www.youtube.com/watch?v=${id}`)}`, { signal: AbortSignal.timeout(6000) })
+      if (!r.ok) return res.status(404).json({ error: 'not found' })
+      const j = await r.json()
+      return res.json({ id, title: decode(j.title), channel: decode(j.author_name) })
+    } catch {
+      return res.status(502).json({ error: 'lookup failed' })
+    }
+  }
+
   const q = String(req.body?.q || '').trim().slice(0, 200)
   if (!q) return res.status(400).json({ error: 'q required' })
 

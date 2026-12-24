@@ -19,6 +19,7 @@ import ItemOptionsDialog from '../components/sets/ItemOptionsDialog'
 import SetTeamPane from '../components/team/SetTeamPane'
 import { formatLyrics } from '../lib/lyricFormatter'
 import { arrangedSlides } from '../lib/arrangement'
+import { leaderNoteOf } from '../lib/songNotes'
 import { stripRepeat } from '../lib/repeat'
 import { extraTimes, timeText, TIME_NAMES, DEFAULT_MINUTES, daysBetween, addDays } from '../lib/setTimes'
 import {
@@ -540,9 +541,14 @@ export default function SetEditor() {
   const notesOk = setId === 'mock' || leaderNotesVisible(set)
   const shownItems = notesOk ? items : items.filter(i => i.type !== 'note')
 
-  // Song Viewer: songs in order, with any Worship Leader Note just before its song.
+  // Song Viewer: songs in order, with any Worship Leader Note just before its song. A note item
+  // shows the song's saved note (edited from the Song Viewer or Song Details) when it has one.
+  const noteFor = c => {
+    const saved = leaderNoteOf(songs[c?.song_id]?.metadata)
+    return saved ? { ...c, ...saved } : c
+  }
   const orderedSongs = shownItems.map(i =>
-    i.type === 'note' ? { note: i.content }
+    i.type === 'note' ? { note: noteFor(i.content) }
     : i.type === 'song' && songs[i.content?.song_id] ? {
         song: i.content?.arrangement?.length
           ? { ...songs[i.content.song_id], slides: arrangedSlides(songs[i.content.song_id], i.content.arrangement) }
@@ -892,7 +898,8 @@ export default function SetEditor() {
           onEdit={() => { const it = optionsItem; setOptionsItem(null); handleEdit(it) }}
           onRemove={() => handleDelete(optionsItem)} />
       )}
-      {viewerOpen !== false && orderedSongs.length > 0 && <SetSongViewer entries={orderedSongs} startIndex={viewerOpen === true ? 0 : viewerOpen} showNotes={notesOk} onClose={() => setViewerOpen(false)} />}
+      {viewerOpen !== false && orderedSongs.length > 0 && <SetSongViewer entries={orderedSongs} startIndex={viewerOpen === true ? 0 : viewerOpen} showNotes={notesOk} onClose={() => setViewerOpen(false)}
+        onSongChange={saved => setSongs(prev => ({ ...prev, [saved.id]: { ...prev[saved.id], metadata: saved.metadata } }))} />}
       {editSong && <SongEditor song={editSong} onClose={() => setEditSong(null)} onSaved={handleSongSaved} />}
     </Layout>
   )

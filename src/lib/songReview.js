@@ -9,9 +9,7 @@
 export const REVIEW_CHECKS = [
   { key: 'lyrics', label: 'Chord Chart', step: 1, hint: 'Song details, key, words, chords and section labels' },
   { key: 'slides', label: 'Slides', step: 2, hint: 'Lines per slide, long lines, translation' },
-  { key: 'arrangement', label: 'Arrangement', step: 3, hint: 'Section order matches how you sing it' },
-  { key: 'details', label: 'Details', step: 4, hint: 'Worship leader notes' },
-  { key: 'key', label: 'Keys & Filters', step: 4, hint: 'Other keys, preferred key, themes, occasion, language' },
+  { key: 'details', label: 'Details', step: 3, hint: 'Recording, song order, notes, keys and song filters' },
 ]
 
 export const needsReview = song => song?.metadata?.review?.status === 'needs_review'
@@ -24,7 +22,7 @@ const CHORD = /(^|\s)[A-G](#|b)?(m|maj|min|dim|aug|sus|add)?\d*(\/[A-G](#|b)?)?(
 
 // Likely problems per check, so the review is quicker. Each entry is a short sentence.
 export function reviewHints({ raw_lyrics = '', slides = [], artist = '', ccli_number = '', metadata = {} } = {}) {
-  const hints = { lyrics: [], slides: [], arrangement: [], key: [], details: [] }
+  const hints = { lyrics: [], slides: [], details: [] }
   const lyrics = raw_lyrics || ''
   if (lyrics.trim() && !/^\s*\[[^\]]+\]\s*$/m.test(lyrics)) hints.lyrics.push('No [Section] labels yet')
   const long = (slides || []).reduce((n, s) => n + (s.lines || []).filter(l => (l || '').length > 60).length, 0)

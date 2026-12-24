@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { X, Minus, Plus, Check, Maximize2, ChevronLeft, ChevronRight, List } from 'lucide-react'
 import { transposeChart, isChordLine, isBarToken, capoOptions } from '../../lib/chords'
 import SongAudio, { youTubeId } from './SongAudio'
-import LeaderNotesButton from './LeaderNotesButton'
+import { SongNoteButtons } from './SongNotes'
 import { useChurch } from '../../contexts/ChurchContext'
 import { reconcileChart, lyricSections } from '../../lib/chart'
 import { getPref } from '../../lib/prefs'
@@ -149,7 +149,8 @@ function ChartBlock({ block }) {
 
 // `setNav` turns this into "set mode": the songs of a set played back to back.
 //   { index, total, titles, onNext(), onPrev(), onJump(i) }   `startAtEnd` lands on the last page (coming back from the next song).
-export default function SongViewer({ song, onClose, setNav, onModeChange, startAtEnd, initialKey, lead, showNotes }) {
+// `practice` (the Song Library) shows the recording's play button; a set's viewer doesn't.
+export default function SongViewer({ song, onClose, setNav, onModeChange, startAtEnd, initialKey, lead, showNotes, practice = false, onSongChange }) {
   const churchCtx = useChurch()
   const notesOk = showNotes ?? (churchCtx?.leaderNotesVisible ? churchCtx.leaderNotesVisible(null) : true)
   const meta = song.metadata || {}
@@ -480,8 +481,9 @@ export default function SongViewer({ song, onClose, setNav, onModeChange, startA
             ))}
           </div>
         )}
-        <SongAudio url={meta.youtube_url} title={song.title} />
-        {notesOk && <LeaderNotesButton notes={meta.leader_notes} aboveAudio={!!youTubeId(meta.youtube_url)} />}
+        {practice && <SongAudio url={meta.youtube_url} title={song.title} />}
+        <SongNoteButtons song={song} showLeader={notesOk} aboveAudio={practice && !!youTubeId(meta.youtube_url)}
+          canEdit={!!churchCtx?.isEditor} onSongChange={onSongChange} />
       </div>
 
       {showList && setNav && (

@@ -3,7 +3,8 @@ import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../contexts/AuthContext'
 import { useChurch } from '../../contexts/ChurchContext'
 import { useUpgrade, locked } from '../../contexts/UpgradeContext'
-import { aiFetch } from '../../lib/ai'
+import { leaderNoteOf } from '../../lib/songNotes'
+import { writeLeaderNote, saveSongMeta } from '../songs/SongNotes'
 import { X, Music, Star, Megaphone, Search, Plus, FolderOpen, Monitor, Sparkles, Image, Folder, Upload, Loader2, Trash2, Filter, NotebookPen, Check } from 'lucide-react'
 import { filesToSlideImages } from '../../lib/importSlides'
 import ContentPicker from './ContentPicker'
@@ -32,7 +33,7 @@ export default function AddItemModal({ onClose, onAdd, onAddNotes, setSongs: set
   const [confirmDelete, setConfirmDelete] = useState(false)
   const editing = !!item
   const { user } = useAuth()
-  const { scope } = useChurch()
+  const { scope, isEditor } = useChurch()
   const { pro, requirePro } = useUpgrade()   // AI Worship Leader Notes are Pro
   const [type, setType] = useState(item ? (item.type === 'media' && item.content?.custom_slide ? 'custom' : item.type === 'media' ? (item.content?.files || item.content?.media_id || item.content?.media_category !== 'presentation' ? 'content' : 'announcement') : item.type) : 'custom')
   const [songs, setSongs] = useState([])
@@ -121,6 +122,7 @@ export default function AddItemModal({ onClose, onAdd, onAddNotes, setSongs: set
     onClose()
   }
 
+  const noteNeedsAI = setSongItems.some(s => notePick.includes(s.itemId) && !leaderNoteOf(s.song?.metadata))
   const writeNotes = async () => {
     const picked = setSongItems.filter(s => notePick.includes(s.itemId))
     if (!picked.length) return
@@ -129,11 +131,14 @@ export default function AddItemModal({ onClose, onAdd, onAddNotes, setSongs: set
     try {
       for (let i = 0; i < picked.length; i++) {
         const s = picked[i]
-        setNoteBusy(`Writing note ${i + 1} of ${picked.length}: ${s.title}…`)
-        const res = await aiFetch('/api/worship-note', { title: s.title, artist: s.artist, lyrics: s.song?.raw_lyrics || '' })
-        let json
-        try { json = await res.json() } catch { throw new Error(res.status === 404 ? 'Worship Leader Notes only work on the deployed app.' : `Server error (${res.status}) — try again.`) }
-        if (!res.ok || json.error) throw new Error(json.error || 'Could not write the note.')
+        // The song's saved note is used as it is; otherwise AI writes one and it's saved to the song.
+        let note = leaderNoteOf(s.song?.metadata)
+        if (!note) {
+          setNoteBusy(`Writing note ${i + 1} of ${picked.length}: ${s.title}…`)
+          note = await writeLeaderNote({ title: s.title, artist: s.artist, lyrics: s.song?.raw_lyrics || '' })
+          if (s.song?.id && isEditor) { try { await saveSongMeta(s.song.id, { leader_note: note }) } catch { /* the set still gets it */ } }
+        }
+        const json = note
         notes.push({ songItemId: s.itemId, content: { song_id: s.song?.id || null, song_title: s.title, song_artist: s.artist, ...json } })
       }
       setNoteBusy('Adding to the set…')
@@ -362,7 +367,7 @@ export default function AddItemModal({ onClose, onAdd, onAddNotes, setSongs: set
               </div>
             ) : (
               <div className="space-y-2">
-                <p className="text-xs text-muted leading-snug">AI writes a short summary, a reflection and 2–3 Scripture verses for each song you pick. Each note goes just before its song and shows in the Song Viewer (not on the TV).</p>
+                <p className="text-xs text-muted leading-snug">Each song's saved Worship Leader Note goes just before it — a summary, a reflection and 2–3 Scripture verses. Songs without one get a note written by AI, saved to the song so it's ready next time. Shown in the Song Viewer (not on the TV).</p>
                 <div className="rounded-xl border border-border bg-card overflow-hidden">
                   <ul className="divide-y divide-border/60">
                     {setSongItems.map(s => {
@@ -373,7 +378,8 @@ export default function AddItemModal({ onClose, onAdd, onAddNotes, setSongs: set
                             className="w-full flex items-center gap-2.5 px-3 py-2 text-left text-sm hover:bg-[#1a1a1a] transition-colors">
                             <span className={`w-4 h-4 shrink-0 rounded border flex items-center justify-center ${on ? 'bg-accent border-accent text-white' : 'border-[#555]'}`}>{on && <Check size={11} />}</span>
                             <span className="min-w-0 flex-1 truncate"><span className="font-medium">{s.title}</span>{s.artist && <span className="text-xs text-muted"> · {s.artist}</span>}</span>
-                            {s.hasNote && <span className="shrink-0 text-[10px] text-amber-300/90">{on ? 'Will replace note' : 'Has a note'}</span>}
+                            {s.hasNote ? <span className="shrink-0 text-[10px] text-amber-300/90">{on ? 'Will replace note' : 'Has a note'}</span>
+                              : leaderNoteOf(s.song?.metadata) && <span className="shrink-0 text-[10px] text-green-300/90">Saved note</span>}
                           </button>
                         </li>
                       )
@@ -381,7 +387,7 @@ export default function AddItemModal({ onClose, onAdd, onAddNotes, setSongs: set
                   </ul>
                 </div>
                 {noteErr && <p className="text-xs text-red-400">{noteErr}</p>}
-                <button onClick={() => requirePro('AI Worship Leader Notes') && writeNotes()} disabled={pro && (!notePick.length || !!noteBusy)} className={`btn-primary w-full flex items-center justify-center gap-2 disabled:opacity-50 ${locked(pro)}`}>
+                <button onClick={() => (!noteNeedsAI || requirePro('AI Worship Leader Notes')) && writeNotes()} disabled={pro && (!notePick.length || !!noteBusy)} className={`btn-primary w-full flex items-center justify-center gap-2 disabled:opacity-50 ${locked(pro)}`}>
                   {noteBusy ? <><Loader2 size={15} className="animate-spin" /> <span className="truncate">{noteBusy}</span></>
                     : <><NotebookPen size={15} /> {notePick.length ? `Write ${notePick.length} Worship Leader Note${notePick.length > 1 ? 's' : ''}` : 'Pick songs above'}</>}
                 </button>

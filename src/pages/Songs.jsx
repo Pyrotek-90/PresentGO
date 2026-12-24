@@ -91,7 +91,8 @@ export default function Songs() {
           lastUsed={lastUsed} keepVisible={justAdded} mainLanguage={user.user_metadata?.library_language || DEFAULT_LIBRARY_LANGUAGE} />
       </div>
 
-      {viewing && <SongViewer song={viewing} onClose={() => setViewing(null)} />}
+      {viewing && <SongViewer song={viewing} practice onClose={() => setViewing(null)}
+        onSongChange={saved => setSongs(prev => prev.map(x => (x.id === saved.id ? saved : x)))} />}
 
       {editing && (
         <SongEditor
