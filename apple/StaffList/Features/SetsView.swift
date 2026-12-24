@@ -679,7 +679,7 @@ struct SetDetailView: View {
             }
         } else if item.type == "note" {
             NavigationLink {
-                NoteView(content: item.content)
+                NoteView(content: noteContent(item))
             } label: {
                 ItemLabel(item: item)
             }
@@ -715,7 +715,19 @@ struct SetDetailView: View {
         remove(at: IndexSet(integer: index))
     }
 
-    /// AI Worship Leader Notes for songs that don't have one yet, each placed just before its song.
+    /// A note item shows its song's saved Worship Leader Note when the song has one (edited since).
+    private func noteContent(_ item: SetItem) -> JSONObject {
+        var c = item.content
+        guard let sid = c["song_id"]?.stringValue, let id = UUID(uuidString: sid),
+              let n = songs[id]?.metadata?.savedLeaderNote else { return c }
+        c["summary"] = .string(n.summary)
+        c["reflection"] = .string(n.reflection)
+        c["verses"] = n.json.objectValue?["verses"] ?? .array([])
+        return c
+    }
+
+    /// Worship Leader Notes for songs that don't have one in the set yet, each placed just before its
+    /// song: the song's saved note, or one AI writes (and saves to the song).
     private func addNotes() async {
         var noted = Set<String>()
         for item in items where item.type == "note" { if let s = item.content["song_id"]?.stringValue { noted.insert(s.lowercased()) } }
@@ -724,7 +736,17 @@ struct SetDetailView: View {
         for target in targets {
             guard let id = target.songId, let song = songs[id] else { continue }
             do {
-                let n = try await AITools.worshipNote(title: song.title, artist: song.artist ?? "", lyrics: song.rawLyrics ?? "")
+                // The song's saved note is used as it is; otherwise AI writes one and it's saved to the song.
+                let n: LeaderNote
+                if let saved = song.metadata?.savedLeaderNote {
+                    n = saved
+                } else {
+                    n = try await SongNotes.write(title: song.title, artist: song.artist ?? "", lyrics: song.rawLyrics ?? "")
+                    if canEdit { try? await SongNotes.save(songID: id, ["leader_note": n.json]) }
+                    var updated = song
+                    updated.metadata?.leaderNote = n
+                    songs[id] = updated
+                }
                 var content: JSONObject = [:]
                 content["song_id"] = .string(id.uuidString.lowercased())
                 content["song_title"] = .string(song.title)

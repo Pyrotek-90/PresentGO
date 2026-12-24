@@ -90,7 +90,7 @@ struct LyricsSearchSheet: View {
 struct YouTubeSearchSheet: View {
     @Environment(\.dismiss) private var dismiss
     let query: String
-    var onPick: (String) -> Void
+    var onPick: (Video) -> Void
 
     struct Video: Decodable, Hashable {
         let id: String
@@ -109,7 +109,7 @@ struct YouTubeSearchSheet: View {
         NavigationStack {
             List(results, id: \.self) { v in
                 Button {
-                    onPick("https://www.youtube.com/watch?v=\(v.id)")
+                    onPick(v)
                     dismiss()
                 } label: {
                     HStack(spacing: 12) {

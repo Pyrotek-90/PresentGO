@@ -71,12 +71,23 @@ struct SongMetadata: Codable, Hashable, Sendable {
     /// Long lines on slides (Models/LineBreaks.swift): where each splits, and automatic splitting on/off.
     var lineBreaks: [String: LineBreakChoice]?
     var autoLineBreaks: Bool?
-    /// Worship Leader notes saved with the song (Details step; a button in the Song Viewer).
+    /// Older free-text Worship Leader notes (read as the note's reflection; see savedLeaderNote).
     var leaderNotes: String?
+    /// The Worship Leader Note saved with the song: summary, reflection and Scripture (AI-written, editable).
+    var leaderNote: LeaderNote?
+    /// A note for the band, shown to everyone from the Song Viewer.
+    var bandNote: String?
+    /// The linked recording's title and channel, shown with its thumbnail.
+    var youtubeTitle: String?
+    var youtubeChannel: String?
 
     enum CodingKeys: String, CodingKey {
         case key, bpm, author, copyright, translations, language, themes, occasions, rotation, review
         case leaderNotes = "leader_notes"
+        case leaderNote = "leader_note"
+        case bandNote = "band_note"
+        case youtubeTitle = "youtube_title"
+        case youtubeChannel = "youtube_channel"
         case keyNotes = "key_notes"
         case sectionLines = "section_lines"
         case slideTranslation = "slide_translation"
@@ -112,10 +123,75 @@ struct SongMetadata: Codable, Hashable, Sendable {
         lineBreaks = try? c.decodeIfPresent([String: LineBreakChoice].self, forKey: .lineBreaks)
         autoLineBreaks = try? c.decodeIfPresent(Bool.self, forKey: .autoLineBreaks)
         leaderNotes = try? c.decodeIfPresent(String.self, forKey: .leaderNotes)
+        leaderNote = try? c.decodeIfPresent(LeaderNote.self, forKey: .leaderNote)
+        bandNote = try? c.decodeIfPresent(String.self, forKey: .bandNote)
+        youtubeTitle = try? c.decodeIfPresent(String.self, forKey: .youtubeTitle)
+        youtubeChannel = try? c.decodeIfPresent(String.self, forKey: .youtubeChannel)
         if let list = try? c.decodeIfPresent([String].self, forKey: .themes) {
             themes = list
         } else if let text = try? c.decodeIfPresent(String.self, forKey: .themes) {
             themes = text.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        }
+    }
+}
+
+extension SongMetadata {
+    /// The song's Worship Leader Note, or nil (older free-text notes read as the reflection).
+    var savedLeaderNote: LeaderNote? {
+        if let n = leaderNote, !n.isEmpty { return n }
+        let old = (leaderNotes ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return old.isEmpty ? nil : LeaderNote(summary: "", reflection: old, verses: [])
+    }
+    var savedBandNote: String { (bandNote ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+}
+
+/// A Worship Leader Note (same shape as src/lib/songNotes.js and the worship-note API).
+struct LeaderNote: Codable, Hashable, Sendable {
+    struct Verse: Codable, Hashable, Sendable {
+        var reference: String
+        var text: String
+        init(reference: String, text: String) { self.reference = reference; self.text = text }
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            reference = (try? c.decodeIfPresent(String.self, forKey: .reference)) ?? ""
+            text = (try? c.decodeIfPresent(String.self, forKey: .text)) ?? ""
+        }
+    }
+    var summary: String
+    var reflection: String
+    var verses: [Verse]
+
+    init(summary: String, reflection: String, verses: [Verse]) { self.summary = summary; self.reflection = reflection; self.verses = verses }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        summary = (try? c.decodeIfPresent(String.self, forKey: .summary)) ?? ""
+        reflection = (try? c.decodeIfPresent(String.self, forKey: .reflection)) ?? ""
+        verses = (try? c.decodeIfPresent([Verse].self, forKey: .verses)) ?? []
+    }
+
+    var isEmpty: Bool {
+        summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && reflection.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && verses.isEmpty
+    }
+
+    var json: AnyJSON {
+        .object([
+            "summary": .string(summary), "reflection": .string(reflection),
+            "verses": .array(verses.map { .object(["reference": .string($0.reference), "text": .string($0.text)]) }),
+        ])
+    }
+
+    /// Verses as text to edit, one per line: "John 3:16 — For God so loved…"
+    var versesText: String { verses.map { [$0.reference, $0.text].filter { !$0.isEmpty }.joined(separator: " — ") }.joined(separator: "\n") }
+    static func verses(from text: String) -> [Verse] {
+        text.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.map { line in
+            for sep in [" — ", " – ", " - "] {
+                if let r = line.range(of: sep) {
+                    let t = String(line[r.upperBound...]).trimmingCharacters(in: CharacterSet(charactersIn: "“”\" "))
+                    return Verse(reference: String(line[..<r.lowerBound]).trimmingCharacters(in: .whitespaces), text: t)
+                }
+            }
+            return Verse(reference: line, text: "")
         }
     }
 }

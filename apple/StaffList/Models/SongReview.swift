@@ -41,13 +41,11 @@ struct SongReview: Codable, Hashable, Sendable {
     }
 
     struct Check: Identifiable, Hashable { let key: String; let label: String; let step: Int; let hint: String; var id: String { key } }
-    /// Steps: 1 Chord Chart, 2 Slides, 3 Arrangement, 4 Details (same as src/lib/songReview.js).
+    /// Steps: 1 Chord Chart, 2 Slides, 3 Details (same as src/lib/songReview.js).
     static let checks: [Check] = [
         Check(key: "lyrics", label: "Chord Chart", step: 1, hint: "Song details, key, words, chords and section labels"),
         Check(key: "slides", label: "Slides", step: 2, hint: "Lines per slide, long lines, translation"),
-        Check(key: "arrangement", label: "Arrangement", step: 3, hint: "Section order matches how you sing it"),
-        Check(key: "details", label: "Details", step: 4, hint: "Worship leader notes"),
-        Check(key: "key", label: "Keys & Filters", step: 4, hint: "Other keys, preferred key, themes, occasion, language"),
+        Check(key: "details", label: "Details", step: 3, hint: "Recording, song order, notes, keys and song filters"),
     ]
 
     var doneCount: Int { Self.checks.filter { checks[$0.key] == true }.count }

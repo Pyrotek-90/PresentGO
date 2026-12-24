@@ -2,8 +2,8 @@ import SwiftUI
 import Supabase
 import UniformTypeIdentifiers
 
-/// Create or edit a song in the web editor's five steps (src/components/songs/SongEditor.jsx):
-///   1 Lyrics  ·  2 Slides  ·  3 Arrangement  ·  4 Chords  ·  5 Details
+/// Create or edit a song in the web editor's three steps (src/components/songs/SongEditor.jsx):
+///   1 Chord Chart  ·  2 Slides  ·  3 Details (recording, song order, notes, keys, song filters)
 /// Saving goes through the shared API (songs/save), which builds the slides in the song's order,
 /// keeps the chord chart in step with the lyrics and keeps fields this screen doesn't show.
 struct SongEditorView: View {
@@ -15,9 +15,9 @@ struct SongEditorView: View {
     var onDeleted: () -> Void
 
     enum Step: Int, CaseIterable {
-        case chart = 1, slides, arrangement, details
-        var title: String { ["", "Chord Chart", "Slides", "Arrangement", "Details"][rawValue] }
-        var next: String { ["", "Slides", "Arrange", "Song Details", ""][rawValue] }
+        case chart = 1, slides, details
+        var title: String { ["", "Chord Chart", "Slides", "Details"][rawValue] }
+        var next: String { ["", "Slides", "Song Details", ""][rawValue] }
     }
 
     @State private var step: Step = .chart
@@ -51,7 +51,11 @@ struct SongEditorView: View {
     @State private var editKey = ""
     @State private var viewText = ""
     @State private var insertLabel: String?
-    @State private var notes: String
+    /// The Worship Leader Note (AI-written or your own, editable) and the Band Note, saved with the song.
+    @State private var leaderNote: LeaderNote?
+    @State private var bandNote: String
+    @State private var noteSheet: NoteMode?
+    @State private var noteBusy = false
     @State private var keySheet: KeyEdit?
     @State private var newTag: TagKind?
     @State private var tagText = ""
@@ -69,6 +73,10 @@ struct SongEditorView: View {
     @State private var customOccasion = ""
     @State private var rotation: Bool
     @State private var youtube: String
+    /// The linked video's title and channel, shown with its thumbnail.
+    @State private var ytTitle: String
+    @State private var ytChannel: String
+    @State private var ytInfoFor: String
 
     @State private var saving = false
     @State private var importing = false
@@ -108,7 +116,8 @@ struct SongEditorView: View {
         _order = State(initialValue: slideSequence(song?.slides))
         _syncedLyrics = State(initialValue: startLyrics)
         _chart = State(initialValue: startChart)
-        _notes = State(initialValue: m?.leaderNotes ?? "")
+        _leaderNote = State(initialValue: m?.savedLeaderNote)
+        _bandNote = State(initialValue: m?.bandNote ?? "")
         _key = State(initialValue: MusicKeys.normalise(m?.key))
         _bpm = State(initialValue: m?.bpm?.value ?? "")
         _ccli = State(initialValue: song?.ccliNumber ?? "")
@@ -121,6 +130,9 @@ struct SongEditorView: View {
         _occasions = State(initialValue: Set(m?.occasions ?? []))
         _rotation = State(initialValue: m?.rotation ?? false)
         _youtube = State(initialValue: m?.youtubeURL ?? "")
+        _ytTitle = State(initialValue: m?.youtubeTitle ?? "")
+        _ytChannel = State(initialValue: m?.youtubeChannel ?? "")
+        _ytInfoFor = State(initialValue: (m?.youtubeTitle ?? "").isEmpty ? "" : (SongAudioButton.videoID(m?.youtubeURL) ?? ""))
         _review = State(initialValue: m?.review)
     }
 
@@ -138,7 +150,6 @@ struct SongEditorView: View {
                     switch step {
                     case .chart: chartStep
                     case .slides: slidesStep
-                    case .arrangement: arrangementStep
                     case .details: detailsStep
                     }
                 }
@@ -170,7 +181,10 @@ struct SongEditorView: View {
                 }
             }
             .sheet(isPresented: $showYouTubeSearch) {
-                YouTubeSearchSheet(query: [title, artist].filter { !$0.isEmpty }.joined(separator: " ")) { youtube = $0 }
+                YouTubeSearchSheet(query: [title, artist].filter { !$0.isEmpty }.joined(separator: " ")) { v in
+                    youtube = "https://www.youtube.com/watch?v=\(v.id)"
+                    ytTitle = v.title ?? ""; ytChannel = v.channel ?? ""; ytInfoFor = v.id
+                }
             }
             .confirmationDialog("Delete \"\(title)\"?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete Song", role: .destructive) { Task { await delete() } }
@@ -194,12 +208,22 @@ struct SongEditorView: View {
                 editKey = ""; viewText = ""
             }
             .sheet(item: $keySheet) { edit in
-                AddKeySheet(songKey: key, existing: otherKeys.sorted(), editing: edit.key, note: edit.key.flatMap { keyNotes[$0] } ?? "") { k, n in
+                AddKeySheet(songKey: key, existing: otherKeys.sorted(), editing: edit.key, note: edit.key.flatMap { keyNotes[$0] } ?? "",
+                            preferred: edit.key.map { $0 == currentPreferred } ?? false,
+                            onPreferred: preferAction(edit.key), onRemove: removeAction(edit.key)) { k, n in
                     if k != key { otherKeys.insert(k) }
                     keyNotes[k] = n
                     if song != nil, canSave { Task { await save(stayOpen: true) } }
                 }
             }
+            .sheet(item: $noteSheet) { mode in
+                if let n = leaderNote {
+                    LeaderNoteSheet(title: title, artist: artist, note: n, canEdit: true, startEditing: mode == .edit) { edited in
+                        leaderNote = edited.isEmpty ? nil : edited
+                    }
+                }
+            }
+            .task(id: youtube) { await lookUpVideo() }
             .alert(newTag == .theme ? "Add a Theme" : "Add an Occasion", isPresented: Binding(get: { newTag != nil }, set: { if !$0 { newTag = nil } })) {
                 TextField(newTag == .theme ? "Theme" : "Occasion", text: $tagText)
                 Button("Add") {
@@ -402,17 +426,6 @@ struct SongEditorView: View {
                 }
                 labeled("Writers") { TextField("e.g. Matt Crocker, Scott Ligertwood", text: $author) }
                 labeled("Copyright") { TextField("© year, publisher", text: $copyright) }
-                HStack(spacing: 8) {
-                    labeled("YouTube") {
-                        TextField("https://youtube.com/…", text: $youtube)
-                            .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    }
-                    if let url = URL(string: youtube), youtube.contains("youtu") {
-                        Link(destination: url) { Image(systemName: "play.fill") }.buttonStyle(.chipSmall).accessibilityLabel("Play on YouTube")
-                    }
-                    Button { showYouTubeSearch = true } label: { Image(systemName: "magnifyingglass") }
-                        .buttonStyle(.chipSmall).disabled(title.isEmpty).accessibilityLabel("Find on YouTube")
-                }
             } header: {
                 HStack(spacing: 8) {
                     Text("Song")
@@ -754,21 +767,16 @@ struct SongEditorView: View {
         }
     }
 
-    // MARK: - 3 Arrangement
+    // MARK: - Song order (on the Details step)
 
-    private var arrangementStep: some View {
-        let sections = lyricSections(lyrics)
-        return Group {
-            if sections.isEmpty {
-                ContentUnavailableView("No sections yet", systemImage: "list.number",
-                                       description: Text("Mark sections in the lyrics, e.g. [Verse 1] and [Chorus], to arrange them."))
-            } else {
-                ArrangementEditor(title: "Arrangement", order: Binding(
-                    get: { order.isEmpty && !orderTouched ? sections : order },
-                    set: { order = $0; orderTouched = true }
-                ), sections: sections, onReset: { order = sections; orderTouched = true })
-            }
-        }
+    private var lyricOrder: [String] { lyricSections(lyrics) }
+    private var currentOrder: [String] { order.isEmpty && !orderTouched ? lyricOrder : order }
+
+    private var songOrderEditor: some View {
+        ArrangementEditor(title: "Song Order", order: Binding(
+            get: { currentOrder },
+            set: { order = $0; orderTouched = true }
+        ), sections: lyricOrder, onReset: { order = lyricOrder; orderTouched = true })
     }
 
     private struct ChartRequest: Encodable { let raw_lyrics: String; let chord_chart: String }
@@ -781,7 +789,7 @@ struct SongEditorView: View {
         }
     }
 
-    // MARK: - 5 Details
+    // MARK: - 3 Details
 
     /// A field with its name above it, small and grey.
     private func labeled<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
@@ -793,51 +801,198 @@ struct SongEditorView: View {
         .padding(.vertical, 2)
     }
 
+    /// A label column and its fields beside it, to keep each section compact.
+    private func fieldRow<Content: View>(_ label: String, @ViewBuilder _ content: () -> Content) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(label.uppercased()).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                .frame(width: 78, alignment: .leading)
+            content().frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.vertical, 2)
+    }
+
     enum TagKind { case theme, occasion }
+    enum NoteMode: String, Identifiable { case view, edit; var id: String { rawValue } }
     struct KeyEdit: Identifiable { let key: String?; var id: String { key ?? "+" } }
+
+    private func preferAction(_ k: String?) -> (() -> Void)? {
+        guard let k else { return nil }
+        return { preferredKey = (k == key ? "" : k) }
+    }
+    private func removeAction(_ k: String?) -> (() -> Void)? {
+        guard let k, k != key else { return nil }
+        return {
+            otherKeys.remove(k)
+            if preferredKey == k { preferredKey = "" }
+        }
+    }
+
+    private var currentPreferred: String {
+        let keys = otherKeys
+        return !preferredKey.isEmpty && (preferredKey == key || keys.contains(preferredKey)) ? preferredKey : key
+    }
+
+    /// The linked video's title and channel, for a pasted link (oEmbed, through the API).
+    private struct VideoRequest: Encodable { let id: String }
+    private struct VideoReply: Decodable { let title: String?; let channel: String? }
+    private func lookUpVideo() async {
+        guard let id = SongAudioButton.videoID(youtube), id != ytInfoFor else { return }
+        try? await Task.sleep(for: .milliseconds(400))
+        guard !Task.isCancelled else { return }
+        if let r = try? await StaffListAPI.shared.post("youtube-search", VideoRequest(id: id), as: VideoReply.self), let t = r.title, !t.isEmpty {
+            ytTitle = t; ytChannel = r.channel ?? ""; ytInfoFor = id
+        }
+    }
+
+    @ViewBuilder private var recordingSection: some View {
+        let vid = SongAudioButton.videoID(youtube)
+        Section {
+            if let vid {
+                Link(destination: URL(string: youtube) ?? URL(string: "https://www.youtube.com/watch?v=\(vid)")!) {
+                    HStack(alignment: .top, spacing: 12) {
+                        AsyncImage(url: URL(string: "https://i.ytimg.com/vi/\(vid)/mqdefault.jpg")) { $0.resizable().scaledToFill() } placeholder: { Color.secondary.opacity(0.2) }
+                            .frame(width: 144, height: 81)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                            .overlay {
+                                Image(systemName: "play.fill").font(.caption).foregroundStyle(.white)
+                                    .frame(width: 36, height: 26).background(.red.opacity(0.9), in: RoundedRectangle(cornerRadius: 7))
+                            }
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(vid == ytInfoFor && !ytTitle.isEmpty ? ytTitle : (title.isEmpty ? "YouTube video" : title))
+                                .font(.subheadline.weight(.semibold)).lineLimit(2).foregroundStyle(.primary)
+                            Text(vid == ytInfoFor && !ytChannel.isEmpty ? ytChannel : artist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                    }
+                }
+                HStack {
+                    Button { showYouTubeSearch = true } label: { Label("Find Another", systemImage: "magnifyingglass") }
+                        .buttonStyle(.chipSmall).disabled(title.isEmpty)
+                    Spacer()
+                    Button(role: .destructive) { youtube = ""; ytTitle = ""; ytChannel = ""; ytInfoFor = "" } label: { Label("Remove", systemImage: "trash") }
+                        .buttonStyle(.chipSmall)
+                }
+            } else {
+                HStack(spacing: 8) {
+                    TextField("Paste a YouTube link", text: $youtube)
+                        .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    Button { showYouTubeSearch = true } label: { Label("Find", systemImage: "magnifyingglass") }
+                        .buttonStyle(.chipSmall).disabled(title.isEmpty)
+                }
+                if !youtube.trimmingCharacters(in: .whitespaces).isEmpty {
+                    Text("That doesn't look like a YouTube video link.").font(.caption).foregroundStyle(.orange)
+                }
+            }
+        } header: {
+            Label("Recording", systemImage: "play.rectangle")
+        } footer: {
+            Text("Plays from the Song Library's Song Viewer, for practice.")
+        }
+    }
+
+    @ViewBuilder private var notesSection: some View {
+        Section {
+            if let n = leaderNote {
+                Button { noteSheet = .view } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(n.summary.isEmpty ? n.reflection : n.summary).font(.subheadline).lineLimit(3).foregroundStyle(.primary)
+                        if !n.verses.isEmpty {
+                            Text(n.verses.map(\.reference).joined(separator: " · ")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                    }
+                }
+                HStack {
+                    Button { noteSheet = .edit } label: { Label("Edit", systemImage: "pencil") }.buttonStyle(.chipSmall)
+                    Spacer()
+                    Button(role: .destructive) { leaderNote = nil } label: { Label("Remove", systemImage: "trash") }.buttonStyle(.chipSmall)
+                }
+            } else {
+                Text("A summary, a reflection and 2–3 Scripture verses for leading this song.")
+                    .font(.caption).foregroundStyle(.secondary)
+                HStack {
+                    Button { Task { await createLeaderNote() } } label: {
+                        if noteBusy { ProgressView().controlSize(.small) } else { Label(isPro ? "Create with AI" : "Create with AI (Pro)", systemImage: "sparkles") }
+                    }
+                    .buttonStyle(.chipSmall).disabled(!isPro || noteBusy || title.isEmpty)
+                    Button { leaderNote = LeaderNote(summary: "", reflection: "", verses: []); noteSheet = .edit } label: {
+                        Label("Write My Own", systemImage: "pencil")
+                    }
+                    .buttonStyle(.chipSmall).disabled(noteBusy)
+                }
+            }
+        } header: {
+            Label("Worship Leader Note", systemImage: "note.text")
+        } footer: {
+            Text("Saved with the song, and opened from the note button in the Song Viewer.")
+        }
+        Section {
+            TextField("e.g. Keys only on V1 · drums in at the chorus · tag the last chorus twice", text: $bandNote, axis: .vertical)
+                .lineLimit(2...8)
+        } header: {
+            Label("Band Note", systemImage: "guitars")
+        } footer: {
+            Text("Everyone in the set sees it from the band note button in the Song Viewer.")
+        }
+    }
+
+    private func createLeaderNote() async {
+        noteBusy = true
+        defer { noteBusy = false }
+        if step == .chart { commitView() }
+        do {
+            leaderNote = try await SongNotes.write(title: title, artist: artist, lyrics: Chords.lyrics(fromChart: chart))
+            noteSheet = .view
+        } catch {
+            self.error = AITools.message(for: error)
+        }
+    }
+
+    private func keyChip(_ k: String) -> some View {
+        Button { keySheet = KeyEdit(key: k) } label: {
+            HStack(spacing: 5) {
+                Text(Song.shortKey(k)).font(.subheadline.weight(.bold))
+                if currentPreferred == k { Image(systemName: "star.fill").font(.caption2).foregroundStyle(Theme.accentLight) }
+                if let n = keyNotes[k], !n.isEmpty { Text(n).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                Image(systemName: "pencil").font(.caption2).foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .background(currentPreferred == k ? Theme.accent.opacity(0.15) : .clear, in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(currentPreferred == k ? Theme.accent.opacity(0.6) : Color.secondary.opacity(0.35)))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Key of \(Song.shortKey(k))\(currentPreferred == k ? ", preferred" : "")")
+    }
 
     private var detailsStep: some View {
         Form {
+            recordingSection
+
             Section {
-                TextField("e.g. Start soft, keys only on V1 · build into the bridge · tag the last chorus twice", text: $notes, axis: .vertical)
-                    .lineLimit(3...10)
-            } header: {
-                Text("Worship Leader Notes")
+                NavigationLink { songOrderEditor } label: {
+                    HStack {
+                        Text("Song Order")
+                        Spacer()
+                        Text(currentOrder.isEmpty ? "No sections yet" : currentOrder.map { SongViewer.abbreviate($0) }.joined(separator: " · "))
+                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+                .disabled(lyricOrder.isEmpty)
             } footer: {
-                Text("Saved with the song, and shown from the notes button in the Song Viewer.")
+                if lyricOrder.isEmpty { Text("Mark sections in the Chord Chart, e.g. [Verse 1] and [Chorus], to arrange them.") }
             }
+
+            notesSection
 
             Section {
                 if key.isEmpty {
                     Text("Set the song's Key on the Chord Chart step to add other keys.").foregroundStyle(.secondary)
                 } else {
-                    ForEach([key] + otherKeys.sorted(), id: \.self) { k in
-                        let original = k == key
-                        let pref = (preferredKey.isEmpty ? key : preferredKey) == k
-                        HStack(spacing: 10) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                HStack(spacing: 8) {
-                                    Text(Song.shortKey(k)).font(.headline)
-                                    if original { Text("SONG KEY").font(.caption2.weight(.semibold)).foregroundStyle(.secondary) }
-                                    if pref { Label("PREFERRED", systemImage: "star.fill").font(.caption2.weight(.semibold)).foregroundStyle(Theme.accentLight) }
-                                }
-                                if let n = keyNotes[k], !n.isEmpty { Text(n).font(.caption).foregroundStyle(.secondary) }
-                            }
-                            Spacer()
-                            if !pref {
-                                Button("Make Preferred") { preferredKey = original ? "" : k }
-                                    .font(.caption).buttonStyle(.borderless)
-                            }
-                            Button { keySheet = KeyEdit(key: k) } label: { Image(systemName: "pencil") }
-                                .buttonStyle(.borderless).accessibilityLabel("Edit note for \(Song.shortKey(k))")
-                        }
-                        .swipeActions {
-                            if !original {
-                                Button("Remove", role: .destructive) {
-                                    otherKeys.remove(k)
-                                    if preferredKey == k { preferredKey = "" }
-                                }
-                            }
+                    fieldRow("Song key") { keyChip(key) }
+                    fieldRow("Other keys") {
+                        let others = otherKeys.sorted().filter { $0 != key }
+                        if others.isEmpty {
+                            Text("None yet").font(.caption).foregroundStyle(.secondary)
+                        } else {
+                            FlowLayout(spacing: 6) { ForEach(others, id: \.self) { keyChip($0) } }
                         }
                     }
                 }
@@ -850,35 +1005,37 @@ struct SongEditorView: View {
                         .disabled(key.isEmpty)
                 }
             } footer: {
-                Text("The Song Library opens songs in the preferred key. Swipe a key to remove it.")
+                Text("★ The Song Library opens songs in the preferred key. Tap a key for its note.")
             }
 
             Section {
-                // Language and the Rotation List on one line.
-                HStack(alignment: .bottom, spacing: 14) {
-                    labeled("Language") {
-                        Menu {
-                            Picker("Language", selection: $language) {
-                                Text("Not set").tag("")
-                                ForEach(Self.languages + (language.isEmpty || Self.languages.contains(language) ? [] : [language]), id: \.self) { Text($0).tag($0) }
-                            }
-                        } label: {
-                            HStack(spacing: 4) {
-                                Text(language.isEmpty ? "Not set" : language).foregroundStyle(language.isEmpty ? .secondary : .primary)
-                                Image(systemName: "chevron.up.chevron.down").font(.caption2).foregroundStyle(.secondary)
-                            }
+                fieldRow("Rotation") {
+                    Toggle("On the Rotation List", isOn: $rotation).font(.subheadline)
+                }
+                fieldRow("Language") {
+                    Menu {
+                        Picker("Language", selection: $language) {
+                            Text("Not set").tag("")
+                            ForEach(Self.languages + (language.isEmpty || Self.languages.contains(language) ? [] : [language]), id: \.self) { Text($0).tag($0) }
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(language.isEmpty ? "Not set" : language).foregroundStyle(language.isEmpty ? .secondary : .primary)
+                            Image(systemName: "chevron.up.chevron.down").font(.caption2).foregroundStyle(.secondary)
                         }
                     }
-                    Spacer()
-                    Toggle("Rotation List", isOn: $rotation).fixedSize()
                 }
-                chips("Themes", options: songThemes + themes.filter { !songThemes.contains($0) }.sorted(), builtIn: songThemes, selected: $themes) {
-                    newTag = .theme
+                fieldRow("Themes") {
+                    chips(options: songThemes + themes.filter { !songThemes.contains($0) }.sorted(), builtIn: songThemes, selected: $themes, addLabel: "Theme") {
+                        newTag = .theme
+                    }
                 }
-                chips("Occasion", options: Self.occasionList + occasions.filter { !Self.occasionList.contains($0) }.sorted(), builtIn: Self.occasionList, selected: $occasions) {
-                    newTag = .occasion
+                fieldRow("Occasion") {
+                    chips(options: Self.occasionList + occasions.filter { !Self.occasionList.contains($0) }.sorted(), builtIn: Self.occasionList, selected: $occasions, addLabel: "Occasion") {
+                        newTag = .occasion
+                    }
                 }
-            } header: { Text("Song Library") } footer: { Text("Occasion songs are left out of the library's default view.") }
+            } header: { Text("Song Filters") } footer: { Text("Occasion songs are left out of the library's default view.") }
 
             if song != nil {
                 Section { Button("Delete Song", role: .destructive) { confirmDelete = true } }
@@ -887,38 +1044,35 @@ struct SongEditorView: View {
     }
 
     /// Chips to tick on and off; ones added for this song (not in `builtIn`) have an × to delete them.
-    private func chips(_ title: String, options: [String], builtIn: [String] = [], selected: Binding<Set<String>>, onAdd: (() -> Void)? = nil) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text(title).font(.subheadline).foregroundStyle(.secondary)
-                Spacer()
-                if let onAdd {
-                    Button { onAdd() } label: { Label(title == "Themes" ? "Theme" : "Occasion", systemImage: "plus") }
-                        .buttonStyle(.chipSmall)
-                }
-            }
-            FlowLayout(spacing: 6) {
-                ForEach(options, id: \.self) { o in
-                    let on = selected.wrappedValue.contains(o)
-                    let custom = !builtIn.isEmpty && !builtIn.contains(o)
-                    Button {
-                        if on { selected.wrappedValue.remove(o) } else { selected.wrappedValue.insert(o) }
-                    } label: {
-                        HStack(spacing: 4) {
-                            Text(o)
-                            if custom { Image(systemName: "xmark").font(.caption2.weight(.bold)) }
-                        }
-                        .font(.subheadline)
-                            .padding(.horizontal, 10).padding(.vertical, 5)
-                            .foregroundStyle(on ? Theme.accentLight : .secondary)
-                            .background(on ? Theme.accent.opacity(0.25) : .clear, in: Capsule())
-                            .overlay(Capsule().stroke(on ? Theme.accent : Color.secondary.opacity(0.4)))
+    private func chips(options: [String], builtIn: [String] = [], selected: Binding<Set<String>>, addLabel: String, onAdd: @escaping () -> Void) -> some View {
+        FlowLayout(spacing: 6) {
+            ForEach(options, id: \.self) { o in
+                let on = selected.wrappedValue.contains(o)
+                let custom = !builtIn.isEmpty && !builtIn.contains(o)
+                Button {
+                    if on { selected.wrappedValue.remove(o) } else { selected.wrappedValue.insert(o) }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(o)
+                        if custom { Image(systemName: "xmark").font(.caption2.weight(.bold)) }
                     }
-                    .buttonStyle(.plain)
+                    .font(.subheadline)
+                    .padding(.horizontal, 10).padding(.vertical, 5)
+                    .foregroundStyle(on ? Theme.accentLight : .secondary)
+                    .background(on ? Theme.accent.opacity(0.25) : .clear, in: Capsule())
+                    .overlay(Capsule().stroke(on ? Theme.accent : Color.secondary.opacity(0.4)))
                 }
+                .buttonStyle(.plain)
             }
+            Button { onAdd() } label: {
+                Label(addLabel, systemImage: "plus").font(.subheadline)
+                    .padding(.horizontal, 10).padding(.vertical, 5)
+                    .foregroundStyle(.secondary)
+                    .overlay(Capsule().strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [3])).foregroundStyle(Color.secondary.opacity(0.5)))
+            }
+            .buttonStyle(.plain)
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 2)
     }
 
     // MARK: - AI
@@ -1080,7 +1234,12 @@ struct SongEditorView: View {
         m["author"] = .string(author)
         m["copyright"] = .string(copyright)
         m["youtube_url"] = .string(youtube.trimmingCharacters(in: .whitespaces))
-        m["leader_notes"] = .string(notes.trimmingCharacters(in: .whitespacesAndNewlines))
+        m["leader_note"] = leaderNote.map { $0.json } ?? .null
+        m["leader_notes"] = .string("")
+        m["band_note"] = .string(bandNote.trimmingCharacters(in: .whitespacesAndNewlines))
+        let vid = SongAudioButton.videoID(youtube) ?? ""
+        m["youtube_title"] = .string(!vid.isEmpty && vid == ytInfoFor ? ytTitle : "")
+        m["youtube_channel"] = .string(!vid.isEmpty && vid == ytInfoFor ? ytChannel : "")
         // Only sections that are still in the lyrics.
         let present = Set(lyricSections(lyrics))
         var lines: JSONObject = [:]

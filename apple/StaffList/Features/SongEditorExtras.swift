@@ -250,6 +250,10 @@ struct AddKeySheet: View {
     let existing: [String]
     var editing: String? = nil
     var note: String = ""
+    /// Editing a key: whether it's the preferred key, and actions to make it preferred or remove it.
+    var preferred = false
+    var onPreferred: (() -> Void)? = nil
+    var onRemove: (() -> Void)? = nil
     var onSave: (String, String) -> Void
 
     @State private var mode = "Major"
@@ -283,6 +287,20 @@ struct AddKeySheet: View {
                 }
                 Section("Note") {
                     TextField("e.g. Male key · Sunday team · Youth", text: $text)
+                }
+                if editing != nil, onPreferred != nil || onRemove != nil {
+                    Section {
+                        if let onPreferred {
+                            if preferred {
+                                Label("Preferred key", systemImage: "star.fill").foregroundStyle(Theme.accentLight)
+                            } else {
+                                Button { onPreferred(); dismiss() } label: { Label("Make Preferred", systemImage: "star") }
+                            }
+                        }
+                        if let onRemove {
+                            Button(role: .destructive) { onRemove(); dismiss() } label: { Label("Remove Key", systemImage: "trash") }
+                        }
+                    } footer: { Text("The Song Library opens songs in the preferred key.") }
                 }
             }
             .navigationTitle(editing.map { "Key of \(Song.shortKey($0))" } ?? "Add a Key")

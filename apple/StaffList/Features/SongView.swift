@@ -15,7 +15,7 @@ struct SongView: View {
     }
 
     var body: some View {
-        SongViewer(entries: [SongViewer.Entry(song: song, key: setKey)], allowKeyChange: setKey == nil, headerInNavBar: true, showNotes: session.leaderNotesVisible(for: nil))
+        SongViewer(entries: [SongViewer.Entry(song: song, key: setKey)], allowKeyChange: setKey == nil, headerInNavBar: true, showNotes: session.leaderNotesVisible(for: nil), practice: setKey == nil)
             .id(song.updatedAt ?? song.title)
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
