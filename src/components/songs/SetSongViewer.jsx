@@ -4,7 +4,7 @@ import NoteViewer from './NoteViewer'
 
 // Plays the songs of a set back to back: reaching the end of one song continues into the next.
 // Entries are { song, key } or { note } (a Worship Leader Note, shown before its song).
-export default function SetSongViewer({ entries, startIndex = 0, onClose }) {
+export default function SetSongViewer({ entries, startIndex = 0, onClose, showNotes = true }) {
   const [index, setIndex] = useState(startIndex)
   const [fromEnd, setFromEnd] = useState(false)   // came back from the next song: land on the last page
   const mode = useRef(null)                        // keep Lyrics / Chord Chart across songs
@@ -39,6 +39,7 @@ export default function SetSongViewer({ entries, startIndex = 0, onClose }) {
       onModeChange={m => { mode.current = m }}
       startAtEnd={fromEnd}
       setNav={setNav}
+      showNotes={showNotes}
     />
   )
 }

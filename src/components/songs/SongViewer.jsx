@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { X, Minus, Plus, Check, Maximize2, ChevronLeft, ChevronRight, List } from 'lucide-react'
 import { transposeChart, isChordLine, isBarToken, capoOptions } from '../../lib/chords'
-import SongAudio from './SongAudio'
+import SongAudio, { youTubeId } from './SongAudio'
+import LeaderNotesButton from './LeaderNotesButton'
+import { useChurch } from '../../contexts/ChurchContext'
 import { reconcileChart, lyricSections } from '../../lib/chart'
 import { getPref } from '../../lib/prefs'
 import { splitRepeat } from '../../lib/repeat'
@@ -147,7 +149,9 @@ function ChartBlock({ block }) {
 
 // `setNav` turns this into "set mode": the songs of a set played back to back.
 //   { index, total, titles, onNext(), onPrev(), onJump(i) }   `startAtEnd` lands on the last page (coming back from the next song).
-export default function SongViewer({ song, onClose, setNav, onModeChange, startAtEnd, initialKey, lead }) {
+export default function SongViewer({ song, onClose, setNav, onModeChange, startAtEnd, initialKey, lead, showNotes }) {
+  const churchCtx = useChurch()
+  const notesOk = showNotes ?? (churchCtx?.leaderNotesVisible ? churchCtx.leaderNotesVisible(null) : true)
   const meta = song.metadata || {}
   const original = meta.original_key || meta.key || ''
   const keys = [...new Set([original, ...(meta.transposed_keys || []), initialKey].filter(Boolean))]
@@ -477,6 +481,7 @@ export default function SongViewer({ song, onClose, setNav, onModeChange, startA
           </div>
         )}
         <SongAudio url={meta.youtube_url} title={song.title} />
+        {notesOk && <LeaderNotesButton notes={meta.leader_notes} aboveAudio={!!youTubeId(meta.youtube_url)} />}
       </div>
 
       {showList && setNav && (

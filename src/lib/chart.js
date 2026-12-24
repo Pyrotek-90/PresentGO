@@ -208,3 +208,26 @@ export function reconcileChart(rawLyrics, oldChart = '') {
 }
 
 export const buildChart = rawLyrics => reconcileChart(rawLyrics, '')
+
+// The lyrics in a chord chart: the chart without its chord lines. Sections that hold only
+// chords (an instrumental Intro, a Turnaround) are left out, and runs of blank lines are
+// tidied. The Chord Chart step is where a song is written; the slides use these lyrics.
+export function lyricsFromChart(chart = '') {
+  const out = []
+  let label = null, body = []
+  const flush = () => {
+    const words = body.filter(l => l.trim())
+    if (label !== null) { if (words.length) out.push(`[${label}]`, ...body) }
+    else if (words.length) out.push(...body)
+    body = []
+  }
+  for (const raw of String(chart).replace(/\r\n?/g, '\n').split('\n')) {
+    const line = raw.replace(/\s+$/, '')
+    const m = line.trim().match(/^\[(.+?)\]$/)
+    if (m) { flush(); label = m[1].trim(); continue }
+    if (isChordLine(line)) continue
+    body.push(line)
+  }
+  flush()
+  return out.join('\n').replace(/\n{3,}/g, '\n\n').replace(/(\])\n+(?=\S)/g, '$1\n').trim()
+}

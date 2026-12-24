@@ -44,7 +44,13 @@ export function ChurchProvider({ children }) {
       else setState({ loading: false, legacy: !cached, churches: cached || [] })
       return
     }
-    const churches = Array.isArray(data) ? data : []
+    let churches = Array.isArray(data) ? data : []
+    // Team settings (churches.details), e.g. hiding Worship Leader notes from the rest of the team.
+    if (churches.length) {
+      const { data: rows } = await supabase.from('churches').select('id, details').in('id', churches.map(c => c.id))
+      const byId = Object.fromEntries((rows || []).map(r => [r.id, r.details || {}]))
+      churches = churches.map(c => ({ ...c, details: byId[c.id] || {} }))
+    }
     try { localStorage.setItem(cacheKey, JSON.stringify(churches)) } catch { /* ignore */ }
     setState({ loading: false, legacy: false, churches })
   }, [user?.id])
@@ -83,6 +89,23 @@ export function ChurchProvider({ children }) {
         ? (churches.find(c => c.id === set.church_id)?.role === 'admin'
           || !!churches.find(c => c.id === set.church_id)?.workspaces?.find(w => w.id === set.workspace_id)?.lead)
         : set.user_id === user?.id),
+      // Worship Leader notes (a song's notes, and the set's note items) are shown to everyone,
+      // unless the team turned on "Only leaders see Worship Leader notes" — then only to those
+      // who can change the set (admins and the workspace's leaders).
+      leaderNotesVisible: set => {
+        const c = set?.church_id ? churches.find(x => x.id === set.church_id) : church
+        if (!c?.details?.hide_leader_notes) return true
+        if (c.role === 'admin') return true
+        if (!set) return !!c.editor
+        return !!c.workspaces?.find(w => w.id === set.workspace_id)?.lead
+      },
+      setTeamDetails: async (churchId, patch) => {
+        const c = churches.find(x => x.id === churchId)
+        const details = { ...(c?.details || {}), ...patch }
+        setState(st => ({ ...st, churches: st.churches.map(x => (x.id === churchId ? { ...x, details } : x)) }))
+        const { error } = await supabase.from('churches').update({ details }).eq('id', churchId)
+        if (error) { load(); throw error }
+      },
       choose: (churchId, workspaceId) => { const v = { church: churchId, workspace: workspaceId }; save(v); setPick(v) },
       refresh: load,
     }

@@ -116,7 +116,7 @@ const shortKey = k => (k || '').replace(' Major', '').replace(' Minor', 'm')
 export default function SetEditor() {
   const { setId } = useParams()
   const { user } = useAuth()
-  const { canEditSet } = useChurch()
+  const { canEditSet, leaderNotesVisible } = useChurch()
   const { present, requirePresent } = useUpgrade()   // presenting is Solo and up
   const navigate = useNavigate()
   const location = useLocation()
@@ -536,8 +536,12 @@ export default function SetEditor() {
     return []
   }
 
+  // Worship Leader notes: hidden from the rest of the team when the team's setting says so.
+  const notesOk = setId === 'mock' || leaderNotesVisible(set)
+  const shownItems = notesOk ? items : items.filter(i => i.type !== 'note')
+
   // Song Viewer: songs in order, with any Worship Leader Note just before its song.
-  const orderedSongs = items.map(i =>
+  const orderedSongs = shownItems.map(i =>
     i.type === 'note' ? { note: i.content }
     : i.type === 'song' && songs[i.content?.song_id] ? {
         song: i.content?.arrangement?.length
@@ -553,7 +557,7 @@ export default function SetEditor() {
   const unreviewed = items.filter(i => i.type === 'song' && needsReview(songs[i.content?.song_id])).length
   const viewerIndex = item => {
     let n = 0
-    for (const i of items) {
+    for (const i of shownItems) {
       if (i.id === item.id) return n
       if (i.type === 'note' || (i.type === 'song' && songs[i.content?.song_id])) n++
     }
@@ -808,7 +812,7 @@ export default function SetEditor() {
               </div>
             ) : !editable ? (
               <ul className="space-y-0.5">
-                {items.map((item, idx) => {
+                {shownItems.map((item, idx) => {
                   const ItemIcon = ITEM_ICONS[item.type] || Square
                   const song = songs[item.content?.song_id]
                   const key = item.type === 'song' ? shortKey(item.content?.key || song?.metadata?.preferred_key || song?.metadata?.original_key || song?.metadata?.key || '') : ''
@@ -888,7 +892,7 @@ export default function SetEditor() {
           onEdit={() => { const it = optionsItem; setOptionsItem(null); handleEdit(it) }}
           onRemove={() => handleDelete(optionsItem)} />
       )}
-      {viewerOpen !== false && orderedSongs.length > 0 && <SetSongViewer entries={orderedSongs} startIndex={viewerOpen === true ? 0 : viewerOpen} onClose={() => setViewerOpen(false)} />}
+      {viewerOpen !== false && orderedSongs.length > 0 && <SetSongViewer entries={orderedSongs} startIndex={viewerOpen === true ? 0 : viewerOpen} showNotes={notesOk} onClose={() => setViewerOpen(false)} />}
       {editSong && <SongEditor song={editSong} onClose={() => setEditSong(null)} onSaved={handleSongSaved} />}
     </Layout>
   )

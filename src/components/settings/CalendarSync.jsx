@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CalendarDays, Copy, Check, RefreshCw, ExternalLink } from 'lucide-react'
+import { CalendarDays, Copy, Check, RefreshCw, ExternalLink, ChevronDown, ChevronUp } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../contexts/AuthContext'
 import { useChurch } from '../../contexts/ChurchContext'
@@ -18,6 +18,7 @@ export default function CalendarSync() {
   const [error, setError] = useState(null)
   const [copied, setCopied] = useState(false)
   const [confirmReset, setConfirmReset] = useState(false)
+  const [showDetails, setShowDetails] = useState(false)   // set up: the link and buttons fold away
 
   useEffect(() => {
     supabase.from('calendar_tokens').select('token').eq('user_id', user.id).maybeSingle()
@@ -43,7 +44,7 @@ export default function CalendarSync() {
     } else {
       const { data, error } = await supabase.from('calendar_tokens').insert({ user_id: user.id }).select('token').single()
       if (error) setError('Could not turn on calendar sync. Make sure the latest Supabase migration has been run.')
-      else setToken(data.token)
+      else { setToken(data.token); setShowDetails(true) }   // just turned on: show how to add it
     }
     setBusy(false)
   }
@@ -81,8 +82,15 @@ export default function CalendarSync() {
       {error && <p className="text-xs text-red-400">{error}</p>}
 
       {enabled && !pro && <p className="text-xs text-amber-300">Calendar sync is part of Pro. Your calendar stops updating while your team isn't on Pro.</p>}
-      {enabled && pro && (
+      {enabled && pro && !showDetails && (
+        <button onClick={() => setShowDetails(true)} className="w-full flex items-center justify-between gap-2 pt-2 border-t border-border text-xs text-muted hover:text-primary">
+          <span className="flex items-center gap-1.5 text-green-400"><Check size={13} /> On — your sets are in your calendar</span>
+          <span className="flex items-center gap-1">Link &amp; options <ChevronDown size={13} /></span>
+        </button>
+      )}
+      {enabled && pro && showDetails && (
         <div className="space-y-2.5 pt-1 border-t border-border">
+          <button onClick={() => setShowDetails(false)} className="w-full flex items-center justify-end gap-1 pt-2 text-xs text-muted hover:text-primary">Hide <ChevronUp size={13} /></button>
           <p className="text-[11px] text-muted pt-2">Your private subscription link</p>
           <div className="flex gap-2">
             <input readOnly className="input !h-9 text-xs font-mono flex-1 min-w-0" value={httpsUrl} onFocus={e => e.target.select()} />

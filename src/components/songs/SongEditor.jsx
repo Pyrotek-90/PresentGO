@@ -5,8 +5,8 @@ import { useAuth } from '../../contexts/AuthContext'
 import { useChurch } from '../../contexts/ChurchContext'
 import { useUpgrade, locked } from '../../contexts/UpgradeContext'
 import { aiFetch } from '../../lib/ai'
-import { parseKey, formatKey, transposeKeyOptions, hasChords } from '../../lib/chords'
-import { reconcileChart, replaceSectionInRaw } from '../../lib/chart'
+import { parseKey, formatKey, transposeKeyOptions, hasChords, transposeChart } from '../../lib/chords'
+import { reconcileChart, replaceSectionInRaw, lyricsFromChart } from '../../lib/chart'
 import { parseChordPro, looksLikeChordPro } from '../../lib/chordpro'
 import ArrangementBuilder from './ArrangementBuilder'
 import { looksNonEnglish, guessLanguage } from '../../lib/language'
@@ -20,13 +20,61 @@ import {
   ChevronDown, Tag, Sparkles, ListOrdered, Check, Music2, ChevronRight, Youtube, ExternalLink, FileUp, Save, Star, Languages, Play, Pencil,
 } from 'lucide-react'
 
+// ─── Add Key: pick a key and a note (e.g. "Male key", "Sunday team") ───────────
+function AddKeyDialog({ songKey, existing, editing, note: startNote, saving, onClose, onSave }) {
+  const songMode = parseKey(songKey)?.mode || 'Major'
+  const [mode, setMode] = useState(editing ? (parseKey(editing)?.mode || songMode) : songMode)
+  const options = editing ? [editing] : transposeKeyOptions(songKey, mode).filter(k => !existing.includes(k))
+  const [key, setKey] = useState(editing || '')
+  const [note, setNote] = useState(startNote || '')
+  const short = k => k.replace(/ Major$/, '').replace(/ Minor$/, 'm')
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/70" onClick={onClose}>
+      <div className="bg-surface border border-border rounded-2xl w-full max-w-sm p-4 space-y-3" onClick={e => e.stopPropagation()} role="dialog" aria-label={editing ? 'Edit key' : 'Add a key'}>
+        <div className="flex items-center justify-between">
+          <h3 className="font-semibold">{editing ? `Key of ${short(editing)}` : 'Add a Key'}</h3>
+          <button onClick={onClose} className="btn-ghost p-1.5 rounded-lg" aria-label="Close"><X size={16} /></button>
+        </div>
+        {!editing && (
+          <div className="space-y-2">
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-muted">Key</span>
+              <div className="ml-auto flex rounded-lg border border-border overflow-hidden text-xs">
+                {['Major', 'Minor'].map(m => (
+                  <button key={m} type="button" onClick={() => { setMode(m); setKey('') }}
+                    className={`px-2.5 h-7 ${mode === m ? 'bg-accent/20 text-accent-light' : 'text-muted hover:text-[#f5f5f5]'}`}>{m}</button>
+                ))}
+              </div>
+            </div>
+            <div className="grid grid-cols-6 gap-1">
+              {options.map(k => (
+                <button key={k} type="button" onClick={() => setKey(k)} aria-pressed={key === k}
+                  className={`h-9 rounded-lg border text-sm font-semibold transition-colors ${key === k ? 'border-accent bg-accent/20 text-accent-light' : 'border-border text-muted hover:text-[#f5f5f5] hover:border-accent/40'}`}>{short(k)}</button>
+              ))}
+            </div>
+            {!options.length && <p className="text-[11px] text-muted">Every {mode.toLowerCase()} key is already added.</p>}
+          </div>
+        )}
+        <div>
+          <label className="label !mb-1">Note</label>
+          <input className="input" value={note} onChange={e => setNote(e.target.value)} placeholder="e.g. Male key · Sunday team · Youth" autoFocus={!!editing}
+            onKeyDown={e => { if (e.key === 'Enter' && key) onSave(key, note) }} />
+        </div>
+        <button type="button" disabled={!key || saving} onClick={() => onSave(key, note)}
+          className="btn-primary w-full flex items-center justify-center gap-1.5 disabled:opacity-40">
+          {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />} {editing ? 'Save Note' : 'Save Key'}
+        </button>
+      </div>
+    </div>
+  )
+}
+
 // ─── Wizard steps ─────────────────────────────────────────────────────────────
 const STEPS = [
-  { num: 1, label: 'Lyrics'      },
+  { num: 1, label: 'Chord Chart' },
   { num: 2, label: 'Slides'      },
   { num: 3, label: 'Arrangement' },
-  { num: 4, label: 'Chords'      },
-  { num: 5, label: 'Details'     },
+  { num: 4, label: 'Details'     },
 ]
 
 // ─── Chord chart data ─────────────────────────────────────────────────────────
@@ -470,6 +518,34 @@ function SlideMini({ lines, subs, breaks, auto }) {
   )
 }
 
+// A slide at the preview column's full width (the Slides step's right-hand pane).
+function SlidePreview({ lines, subs, breaks, auto }) {
+  const rows = []
+  let subRows = 0
+  lines.forEach((l, i) => {
+    const { at } = breakFor(l, breaks, auto)
+    const w = l.trim().split(/\s+/)
+    const parts = at ? [w.slice(0, at).join(' '), w.slice(at).join(' ')] : [l]
+    parts.forEach((p, j) => rows.push({ text: p, sub: j === parts.length - 1 ? subs?.[i] : null }))
+    if (subs?.[i]) subRows++
+  })
+  const size = slideTextSize(rows.map(r => r.text).filter(Boolean), subRows)
+  const small = size !== null && size < SMALL_TEXT
+  return (
+    <div className="relative">
+      <div className="aspect-video rounded bg-black border border-border/60 flex flex-col items-center justify-center px-2 overflow-hidden" style={{ containerType: 'inline-size' }}>
+        {rows.map((r, i) => (
+          <div key={i} className="text-center leading-tight">
+            <p className="text-white font-bold whitespace-nowrap" style={{ fontSize: `${Math.max(4, (size || 60) / 1920 * 100)}cqw` }}>{r.text}</p>
+            {r.sub && <p className="text-gray-400 font-semibold whitespace-nowrap" style={{ fontSize: `${Math.max(3, (size || 60) * 0.55 / 1920 * 100)}cqw` }}>[{r.sub}]</p>}
+          </div>
+        ))}
+      </div>
+      {small && <span className="absolute bottom-1 right-1.5 text-[9px] text-amber-300 bg-black/70 rounded px-1">Small text</span>}
+    </div>
+  )
+}
+
 export default function SongEditor({ libraryLanguages = [], song, onClose, onSaved, onDelete }) {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const { user } = useAuth()
@@ -481,13 +557,19 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
   const [title, setTitle]           = useState(song?.title || '')
   const [artist, setArtist]         = useState(song?.artist || '')
   const [ccliNumber, setCcliNumber] = useState(song?.ccli_number || '')
-  const [rawLyrics, setRawLyrics]   = useState(song?.raw_lyrics || '')
+  // The song as one chord chart (lyrics + chords); the lyrics are read from it.
+  const initialChart = useMemo(() => {
+    const c = song?.metadata?.chord_chart || '', r = song?.raw_lyrics || ''
+    return r.trim() ? reconcileChart(r, c) : c
+  }, [])   // eslint-disable-line react-hooks/exhaustive-deps
+  const initialLyrics = initialChart.trim() ? lyricsFromChart(initialChart) : (song?.raw_lyrics || '')
+  const [rawLyrics, setRawLyrics]   = useState(initialLyrics)
   const [linesPerSlide, setLinesPerSlide] = useState(song?.lines_per_slide || 2)
   const [slides, setSlides]         = useState(song?.slides || [])
 
   // Step navigation
   const [step, setStep]             = useState(1)
-  const [maxReached, setMaxReached] = useState(song ? 5 : 1)
+  const [maxReached, setMaxReached] = useState(song ? 4 : 1)
 
   // Needs Review (imported songs): checks tick as each step is visited; the leader can change them.
   const [review, setReview]         = useState(song?.metadata?.review || null)
@@ -558,7 +640,14 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
 
   // Chords step
   const [songKey, setSongKey]   = useState(song?.metadata?.key || '')
-  const [chordChart, setChordChart] = useState(song?.metadata?.chord_chart || '')
+  // The Chord Chart step is where the song is written: one text with section labels, chords
+  // and lyrics. The lyrics (for slides) are read from it — see editChart / lyricsFromChart.
+  const [chordChart, setChordChart] = useState(initialChart)
+  // "Edit in" key: the chart can be shown (and edited) in another key; it's saved back in the song's key.
+  const [editKey, setEditKey] = useState('')
+  const [viewText, setViewText] = useState('')
+  const [notes, setNotes] = useState(song?.metadata?.leader_notes || '')
+  const [addKeyOpen, setAddKeyOpen] = useState(false)
   const [chordInput, setChordInput] = useState('')
   // Key selector components — parsed from saved songKey on edit
   const [keyRoot, setKeyRoot] = useState(() => {
@@ -671,8 +760,8 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
         setSongKey(p.key); songKeyRef.current = p.key
       }
     }
-    setRawLyrics(p.rawLyrics)
-    setChordChart(p.chordChart)
+    setEditKey(''); setViewText('')
+    editChart(p.chordChart?.trim() ? (p.rawLyrics ? reconcileChart(p.rawLyrics, p.chordChart) : p.chordChart) : p.rawLyrics)
     if (p.translations?.length) { setTranslations(p.translations); setLyricsTab(0) }
     setSlides([]); setShowSlides(false)
     setSectionsMap({}); setSectionOrder([]); setArrangement([])
@@ -688,7 +777,8 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
     startReview('search')
     if (t) setTitle(t)
     if (a) setArtist(a)
-    setRawLyrics(lyrics)
+    setEditKey(''); setViewText('')
+    editChart(lyrics)
     setSlides([]); setShowSlides(false)
     setSectionsMap({}); setSectionOrder([]); setArrangement([])
     setSectionsRaw({}); setSectionLPS({})
@@ -718,18 +808,49 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
     }
   }
 
+  // The chart changed: the lyrics follow (chord lines and chord-only sections left out).
+  const editChart = text => { setChordChart(text); setRawLyrics(lyricsFromChart(text)) }
+
+  const viewing = !!(editKey && songKey && editKey !== songKey)
+  const chartText = viewing ? viewText : chordChart
+  const setChartText = v => (viewing ? setViewText(v) : editChart(v))
+  // Puts what's shown in another key back into the song's key; returns the song-key chart.
+  const commitView = () => {
+    if (!viewing) return chordChart
+    const back = transposeChart(viewText, editKey, songKey)
+    editChart(back)
+    return back
+  }
+  const pickEditKey = k => {
+    const base = commitView()
+    const key = k === songKey ? '' : k
+    setEditKey(key)
+    setViewText(key ? transposeChart(base, songKey, key) : '')
+  }
+
+  // Insert Section: the label goes on its own line at the cursor — on the cursor's line if it's
+  // empty, otherwise just above the line the cursor is in.
   const insertSectionLabel = label => {
     const ta = lyricsRef.current
-    if (!ta) return
-    const start = ta.selectionStart
-    const text = rawLyrics
+    const text = chartText
+    const start = ta ? ta.selectionStart : text.length
     const lineStart = text.lastIndexOf('\n', start - 1) + 1
-    const prefix = lineStart === 0 || text[lineStart - 1] === '\n' ? '' : '\n'
-    const insertion = `${prefix}[${label}]\n`
-    const newText = text.substring(0, start) + insertion + text.substring(start)
-    setRawLyrics(newText)
-    const newPos = start + insertion.length
-    setTimeout(() => { ta.selectionStart = newPos; ta.selectionEnd = newPos; ta.focus() }, 0)
+    const lineEnd = text.indexOf('\n', start) === -1 ? text.length : text.indexOf('\n', start)
+    const lineEmpty = !text.slice(lineStart, lineEnd).trim()
+    let newText, pos
+    if (lineEmpty) {
+      newText = text.slice(0, lineStart) + `[${label}]` + text.slice(lineEnd)
+      pos = lineStart + label.length + 2
+      if (pos >= newText.length || newText[pos] !== '\n') { newText = newText.slice(0, pos) + '\n' + newText.slice(pos) }
+      pos += 1
+    } else {
+      const before = lineStart > 0 && text[lineStart - 2] !== '\n' && text[lineStart - 1] === '\n' ? '\n' : ''
+      const ins = `${before}[${label}]\n`
+      newText = text.slice(0, lineStart) + ins + text.slice(lineStart)
+      pos = lineStart + ins.length
+    }
+    setChartText(newText)
+    setTimeout(() => { if (ta) { ta.selectionStart = pos; ta.selectionEnd = pos; ta.focus() } }, 0)
   }
 
   const handleSmartCleanup = async () => {
@@ -746,7 +867,8 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
         )
       }
       if (!res.ok || json.error) throw new Error(json.error || 'Cleanup failed')
-      setRawLyrics(json.cleaned)
+      setEditKey(''); setViewText('')
+      editChart(reconcileChart(json.cleaned, chordChart))
       setSlides([]); setShowSlides(false)
       setSectionsMap({}); setSectionOrder([]); setArrangement([])
       setSectionsRaw({}); setSectionLPS({})
@@ -799,10 +921,10 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
   // The lyrics the Slides / Arrangement were last built from. When the Lyrics step changes them
   // (a section removed, added, renamed or edited), the slides follow — keeping each section's
   // lines-per-slide and the arrangement's order for sections that are still there.
-  const builtLyrics = useRef(song?.raw_lyrics || '')
-  const syncFromLyrics = () => {
-    if (!rawLyrics.trim() || !showSlides || rawLyrics === builtLyrics.current) return slides
-    const sections = lyricSectionsOf(rawLyrics)
+  const builtLyrics = useRef(initialLyrics)
+  const syncFromLyrics = (text = rawLyrics) => {
+    if (!text.trim() || !showSlides || text === builtLyrics.current) return slides
+    const sections = lyricSectionsOf(text)
     const map = {}, order = [], raw = {}, lpsMap = {}
     for (const sec of sections) {
       if (map[sec.label]) continue
@@ -811,7 +933,7 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
       lpsMap[sec.label] = sectionLPS[sec.label] || linesPerSlide
       map[sec.label] = parseSectionSlides(sec.label, sec.lines, lpsMap[sec.label])
     }
-    const fromLyrics = lyricsOrder(rawLyrics, map)
+    const fromLyrics = lyricsOrder(text, map)
     const newDefault = fromLyrics.length ? fromLyrics : order
     // If the arrangement was just the old lyrics' order, take the new lyrics' order; otherwise
     // keep the leader's order, dropping removed sections and adding new ones at the end.
@@ -830,12 +952,12 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
     setSectionsMap(map); setSectionOrder(order)
     setArrangement(arr)
     setSlides(next)
-    builtLyrics.current = rawLyrics
+    builtLyrics.current = text
     return next
   }
 
-  const handleFormatSong = () => {
-    const sections = lyricSectionsOf(rawLyrics)
+  const handleFormatSong = (text = rawLyrics) => {
+    const sections = lyricSectionsOf(text)
 
     // Build sectionsMap (deduplicate same label with same content)
     const map = {}, order = [], raw = {}, lpsMap = {}
@@ -849,12 +971,12 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
 
     setSectionsRaw(raw); setSectionLPS(lpsMap)
     setSectionsMap(map); setSectionOrder(order)
-    const fromLyrics = lyricsOrder(rawLyrics, map)
+    const fromLyrics = lyricsOrder(text, map)
     const defaultArr = (fromLyrics.length ? fromLyrics : order).map(label => ({ id: crypto.randomUUID(), label }))
     setArrangement(defaultArr)
     setSlides(buildSlidesFromArrangement(map, defaultArr))
     setShowSlides(true)
-    builtLyrics.current = rawLyrics
+    builtLyrics.current = text
   }
 
   // Parse raw lines for one section into slide objects
@@ -923,10 +1045,10 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
 
   const insertChordAtCursor = chord => {
     const ta = document.getElementById('chord-chart-area')
-    if (!ta) { setChordChart(c => c + chord + ' '); return }
+    if (!ta) { setChartText(chartText + chord + ' '); return }
     const start = ta.selectionStart
-    const newText = chordChart.substring(0, start) + chord + ' ' + chordChart.substring(start)
-    setChordChart(newText)
+    const newText = chartText.substring(0, start) + chord + ' ' + chartText.substring(start)
+    setChartText(newText)
     setTimeout(() => { ta.selectionStart = start + chord.length + 1; ta.selectionEnd = start + chord.length + 1; ta.focus() }, 0)
   }
 
@@ -942,21 +1064,25 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
 
   // ── Navigation ───────────────────────────────────────────────────────────────
   const goTo = nextStep => {
-    if (nextStep === 2 && !showSlides && rawLyrics.trim()) handleFormatSong()
-    else if (nextStep !== 1) syncFromLyrics()   // lyrics edited: slides and arrangement follow
-    if (nextStep === 4 && rawLyrics.trim()) setChordChart(c => reconcileChart(rawLyrics, c))
+    // Leaving the Chord Chart: put a chart shown in another key back into the song's key, and
+    // read the lyrics from it for the slides.
+    const chart = step === 1 ? commitView() : chordChart
+    const lyricsNow = chart.trim() ? lyricsFromChart(chart) : rawLyrics
+    if (nextStep === 2 && !showSlides && lyricsNow.trim()) handleFormatSong(lyricsNow)
+    else if (nextStep !== 1) syncFromLyrics(lyricsNow)   // chart edited: slides and arrangement follow
+    if (nextStep === 1 && viewing) setViewText(transposeChart(chart, songKey, editKey))
     setStep(nextStep)
     setMaxReached(m => Math.max(m, nextStep))
   }
 
   const jumpTo = n => {
     if (n === step) return
-    if (n > 1 && (!rawLyrics.trim() || !title.trim())) return
+    if (n > 1 && (!chartText.trim() || !title.trim())) return
     goTo(n)
   }
 
   const canAdvance = () => {
-    if (step === 1) return !!rawLyrics.trim() && !!title.trim()
+    if (step === 1) return !!chartText.trim() && !!title.trim()
     return true
   }
 
@@ -967,11 +1093,14 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
     if (!title.trim()) { setError('Song title is required.'); setStep(1); return false }
     setSaving(true); setError(null)
     const tKeys = opts.keys || transposedKeys
-    const slidesNow = syncFromLyrics()   // lyrics edited since the slides were built
+    // The chart (in the song's key) is the song; the lyrics are read from it.
+    const chartNow = step === 1 ? commitView() : chordChart
+    const lyricsNow = chartNow.trim() ? lyricsFromChart(chartNow) : rawLyrics
+    const slidesNow = showSlides ? syncFromLyrics(lyricsNow) : slides
     // Saving counts as having gone through the step you're on. With every check done (each step
     // gone through), saving also marks an imported song Ready; a step skipped keeps it in review.
     let reviewNow = opts.review || tickStep(review, step)
-    if (!opts.review && !opts.keys && reviewNow?.status === 'needs_review' && REVIEW_CHECKS.every(c => reviewNow.checks?.[c.key])) {
+    if (!opts.review && !opts.keys && !opts.notes && reviewNow?.status === 'needs_review' && REVIEW_CHECKS.every(c => reviewNow.checks?.[c.key])) {
       reviewNow = { ...reviewNow, status: 'ready', reviewed_at: new Date().toISOString(),
         reviewed_by: user?.user_metadata?.full_name || user?.email || '' }
     }
@@ -981,7 +1110,7 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
       title: title.trim(),
       artist: artist.trim(),
       ccli_number: ccliNumber.trim(),
-      raw_lyrics: rawLyrics,
+      raw_lyrics: lyricsNow,
       lines_per_slide: linesPerSlide,
       slides: slidesNow,
       metadata: {
@@ -992,7 +1121,8 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
         line_breaks: lineBreaks,
         auto_line_breaks: autoBreaks,
         key: songKey,
-        chord_chart: rawLyrics.trim() ? reconcileChart(rawLyrics, chordChart) : chordChart,
+        chord_chart: chartNow,
+        leader_notes: notes.trim(),
         bpm,
         themes,
         occasions,
@@ -1001,7 +1131,7 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
         youtube_url: youtubeUrl.trim(),
         original_key: songKey,
         transposed_keys: tKeys,
-        key_notes: Object.fromEntries(Object.entries(keyNotes).filter(([k, v]) => v && (k === songKey || tKeys.includes(k)))),
+        key_notes: Object.fromEntries(Object.entries(opts.notes || keyNotes).filter(([k, v]) => v && (k === songKey || tKeys.includes(k)))),
         preferred_key: preferredKey && (preferredKey === songKey || tKeys.includes(preferredKey)) ? preferredKey : '',
         ...(reviewNow ? { review: reviewNow } : {}),
       },
@@ -1066,88 +1196,64 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
         <p className="text-xs text-emerald-400 flex items-center gap-1.5"><Check size={12} /> {importNote}</p>
       )}
 
-      {/* Song details */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div>
-          <label className="label !mb-1">Title *</label>
-          <input className="input" placeholder={hint("Amazing Grace")} value={title} onChange={e => setTitle(e.target.value)} />
+      {/* Song: title, artist, key, tempo, CCLI, YouTube (moved here from Details) */}
+      <div className="rounded-xl border border-border bg-card p-3 space-y-2.5">
+        <p className="text-[10px] font-semibold uppercase tracking-widest text-muted">Song</p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label className="label !mb-1">Title *</label>
+            <input className="input" placeholder={hint("Amazing Grace")} value={title} onChange={e => setTitle(e.target.value)} />
+          </div>
+          <div>
+            <label className="label !mb-1">Artist / Author</label>
+            <input className="input" placeholder={hint("John Newton")} value={artist} onChange={e => setArtist(e.target.value)} />
+          </div>
         </div>
-        <div>
-          <label className="label !mb-1">Artist / Author</label>
-          <input className="input" placeholder={hint("John Newton")} value={artist} onChange={e => setArtist(e.target.value)} />
-        </div>
+        {songDetailsRow()}
       </div>
 
-      {/* Lyrics editor */}
+      {/* The chord chart: section labels, chords and lyrics in one place */}
       <div className="flex flex-col gap-1.5 flex-1 min-h-0">
-        <div className="flex flex-wrap items-center justify-between gap-y-1.5">
-          <label className="label mb-0" title="Label sections like [Verse 1] and [Chorus], or use Insert Section">Lyrics</label>
-          <div className="flex items-center gap-1.5 sm:gap-2 ml-auto">
-            <button onClick={() => requirePro('Smart Cleanup') && handleSmartCleanup()} disabled={cleaningUp || (pro && !rawLyrics.trim())} title={pro ? 'Smart Cleanup' : 'Smart Cleanup (Pro)'}
-              className={`flex items-center gap-1.5 text-xs bg-accent/10 hover:bg-accent/20 text-accent-light border border-accent/30 rounded-lg px-2.5 py-1.5 transition-colors disabled:opacity-40 ${locked(pro)}`}>
-              {cleaningUp ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
-              {cleaningUp ? 'Cleaning…' : <span><span className="hidden sm:inline">Smart </span>Cleanup</span>}
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+          <label className="label mb-0 mr-auto" title="Label sections like [Verse 1], put chords on the line above the words">Chord Chart</label>
+          {songKey && songKey !== 'Nashville Number System' && (
+            <label className="flex items-center gap-1.5 text-xs text-muted" title="Show and edit the chart in another key — it's saved back in the song's key">
+              Edit in
+              <select className="input !w-auto !h-8 !py-0 !px-2 text-sm font-semibold" value={editKey || songKey} onChange={e => pickEditKey(e.target.value)} aria-label="Key to edit the chart in">
+                <option value={songKey}>{shortKeyName(songKey)} · song key</option>
+                {transposeKeyOptions(songKey, keyMode).map(k => <option key={k} value={k}>{shortKeyName(k)}</option>)}
+              </select>
+            </label>
+          )}
+          <button onClick={() => requirePro('Smart Cleanup') && handleSmartCleanup()} disabled={cleaningUp || (pro && !rawLyrics.trim())} title={pro ? 'Smart Cleanup — tidies the lyrics; chords stay on their lines' : 'Smart Cleanup (Pro)'}
+            className={`flex items-center gap-1.5 text-xs bg-accent/10 hover:bg-accent/20 text-accent-light border border-accent/30 rounded-lg px-2.5 py-1.5 transition-colors disabled:opacity-40 ${locked(pro)}`}>
+            {cleaningUp ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
+            {cleaningUp ? 'Cleaning…' : <span><span className="hidden sm:inline">Smart </span>Cleanup</span>}
+          </button>
+          <div className="relative">
+            <button onClick={() => setShowInsertMenu(v => !v)} onMouseDown={e => e.preventDefault()}
+              className="flex items-center gap-1.5 text-xs bg-accent/10 hover:bg-accent/20 text-accent-light border border-accent/30 rounded-lg px-2.5 py-1.5 transition-colors">
+              <Tag size={12} /> Insert Section
+              <ChevronDown size={11} className={`transition-transform ${showInsertMenu ? 'rotate-180' : ''}`} />
             </button>
-            {(lyricsForeign || translations.length > 0) && (
-              <button onClick={() => requirePro('Translate') && handleTranslate()} disabled={translating || (pro && !rawLyrics.trim())}
-                title={!pro ? 'Translate (Pro)' : translations.some(t => /english/i.test(t.title)) ? 'Translate again into English' : 'Translate into English'}
-                className={`flex items-center gap-1.5 text-xs bg-accent/10 hover:bg-accent/20 text-accent-light border border-accent/30 rounded-lg px-2.5 py-1.5 transition-colors disabled:opacity-40 ${locked(pro)}`}>
-                {translating ? <Loader2 size={12} className="animate-spin" /> : <Languages size={12} />}
-                {translating ? 'Translating…' : 'Translate'}
-              </button>
-            )}
-            <div className="relative">
-              <button onClick={() => { setLyricsTab(0); setShowInsertMenu(v => !v) }}
-                className="flex items-center gap-1.5 text-xs bg-accent/10 hover:bg-accent/20 text-accent-light border border-accent/30 rounded-lg px-2.5 py-1.5 transition-colors">
-                <Tag size={12} /> Insert Section
-                <ChevronDown size={11} className={`transition-transform ${showInsertMenu ? 'rotate-180' : ''}`} />
-              </button>
-              {showInsertMenu && <InsertLabelMenu onInsert={insertSectionLabel} onClose={() => setShowInsertMenu(false)} />}
-            </div>
+            {showInsertMenu && <InsertLabelMenu onInsert={insertSectionLabel} onClose={() => setShowInsertMenu(false)} />}
           </div>
         </div>
-        {cleanupErr && <p className="text-xs text-amber-400">{cleanupErr}</p>}
-        {translateErr && <p className="text-xs text-amber-400">{translateErr}</p>}
-
-        {translations.length > 0 && (
-          <div className="flex items-center gap-1 overflow-x-auto">
-            {[{ title: lyricsLanguage }, ...translations].map((t, i) => (
-              <button key={i} onClick={() => setLyricsTab(i)}
-                className={`shrink-0 h-7 px-3 rounded-full border text-xs font-medium transition-colors ${
-                  lyricsTab === i ? 'border-accent bg-accent/20 text-accent-light' : 'border-border text-muted hover:text-[#f5f5f5]'
-                }`}>{t.title}</button>
-            ))}
-          </div>
+        {chordPalette()}
+        {viewing && (
+          <p className="text-[11px] text-amber-300/90">Showing the chart in {shortKeyName(editKey)}. Your edits are saved in the song's key ({shortKeyName(songKey)}).</p>
         )}
-
-        <textarea ref={lyricsRef}
-          className={`input resize-none font-mono text-sm leading-relaxed flex-1 min-h-[10rem] ${lyricsTab === 0 ? '' : 'hidden'}`}
-          placeholder={hint(`[Verse 1]\nAmazing grace how sweet the sound\nThat saved a wretch like me\n\n[Chorus]\nMy chains are gone I've been set free`)}
-          value={rawLyrics}
-          onChange={e => {
-            setRawLyrics(e.target.value)
-            setShowSlides(false); setSectionsMap({}); setSectionOrder([]); setArrangement([])
-          }}
+        {cleanupErr && <p className="text-xs text-amber-400">{cleanupErr}</p>}
+        <textarea ref={lyricsRef} id="chord-chart-area"
+          className="input resize-none font-mono text-sm leading-relaxed flex-1"
+          style={{ minHeight: 'max(16rem, calc(92dvh - 470px))' }}
+          placeholder={hint(`[Verse 1]\nG         D      Em    C\nAmazing grace how sweet the sound\nG         D         G\nThat saved a wretch like me\n\n[Chorus]\nC    G      D        Em\nMy chains are gone I've been set free`)}
+          value={chartText}
+          onChange={e => setChartText(e.target.value)}
         />
-        {lyricsTab > 0 && translations[lyricsTab - 1] && (() => {
-          const tr = translations[lyricsTab - 1]
-          return (
-            <>
-              <textarea
-                className="input resize-none font-mono text-sm leading-relaxed flex-1 min-h-[10rem]"
-                value={tr.text}
-                onChange={e => setTranslations(ts => ts.map((t, i) => (i === lyricsTab - 1 ? { ...t, text: e.target.value } : t)))}
-              />
-              <div className="flex items-center justify-between gap-2 text-[11px] text-muted">
-                <span>{tr.ai ? `Translated${tr.from ? ` from ${tr.from}` : ''} by AI — check it reads right before Sunday.` : 'Saved with the song for the slides.'}</span>
-                <button onClick={() => { if (slideTranslation === tr.title) setSlideTranslation(''); setTranslations(ts => ts.filter((_, i) => i !== lyricsTab - 1)); setLyricsTab(0) }}
-                  className="shrink-0 flex items-center gap-1 hover:text-red-400 transition-colors"><Trash2 size={11} /> Remove</button>
-              </div>
-            </>
-          )
-        })()}
-        {!song?.id && (!title.trim() || !rawLyrics.trim()) && (
-          <p className="text-[11px] text-muted">Add a {[!title.trim() && 'title', !rawLyrics.trim() && 'lyrics'].filter(Boolean).join(' and ')} to continue.</p>
+        <p className="text-[11px] text-muted">Put chords on the line above the words, spaced to line up. The slides use the words only{songKey ? '' : ' — set the Key above to get a chord palette'}.</p>
+        {!song?.id && (!title.trim() || !chartText.trim()) && (
+          <p className="text-[11px] text-muted">Add a {[!title.trim() && 'title', !chartText.trim() && 'chart or lyrics'].filter(Boolean).join(' and ')} to continue.</p>
         )}
       </div>
     </div>
@@ -1166,30 +1272,68 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
       )
     }
 
+    const subTextAll = slideTranslation ? translations.find(t => t.title === slideTranslation)?.text : ''
     return (
-      <div className="space-y-3">
+      <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)] lg:gap-4 lg:items-start">
+      <div className="space-y-3 min-w-0">
         {/* Summary bar */}
         <div className="flex items-center justify-between text-xs text-muted px-1">
           <span>{sectionOrder.length} sections · {slides.length} total slides</span>
-          <button onClick={handleFormatSong} className="flex items-center gap-1.5 hover:text-[#f5f5f5] transition-colors">
+          <button onClick={() => handleFormatSong()} className="flex items-center gap-1.5 hover:text-[#f5f5f5] transition-colors">
             <Wand2 size={12} /> Reset all sections
           </button>
         </div>
 
-        {translations.length > 0 && (
+        {/* Translation (moved here from the chart): make one, fix it, choose it for the slides */}
+        {(lyricsForeign || translations.length > 0) && (
           <div className="rounded-xl border border-border bg-card px-3 py-2.5 space-y-2">
-            <div className="flex items-baseline justify-between gap-2">
-              <p className="text-sm font-medium">Translation on slides</p>
-              <p className="text-[11px] text-muted">Smaller, under each lyric line</p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-sm font-medium">Translation</p>
+              <button onClick={() => requirePro('Translate') && handleTranslate()} disabled={translating || (pro && !rawLyrics.trim())}
+                title={!pro ? 'Translate (Pro)' : translations.some(t => /english/i.test(t.title)) ? 'Translate again into English' : 'Translate into English'}
+                className={`flex items-center gap-1.5 text-xs bg-accent/10 hover:bg-accent/20 text-accent-light border border-accent/30 rounded-lg px-2.5 py-1.5 transition-colors disabled:opacity-40 ${locked(pro)}`}>
+                {translating ? <Loader2 size={12} className="animate-spin" /> : <Languages size={12} />}
+                {translating ? 'Translating…' : translations.length ? 'Translate again' : 'Translate'}
+              </button>
             </div>
-            <div className="flex flex-wrap gap-1.5">
-              {[{ title: '' }, ...translations].map(t => (
-                <button key={t.title || 'none'} onClick={() => setSlideTranslation(t.title)}
-                  className={`h-7 px-3 rounded-full border text-xs font-medium transition-colors ${
-                    slideTranslation === t.title ? 'border-accent bg-accent/20 text-accent-light' : 'border-border text-muted hover:text-[#f5f5f5]'
-                  }`}>{t.title || 'None'}</button>
-              ))}
-            </div>
+            {translateErr && <p className="text-xs text-amber-400">{translateErr}</p>}
+            {translations.length > 0 && (
+              <>
+                <div className="flex items-center gap-1 overflow-x-auto">
+                  {translations.map((t, i) => (
+                    <button key={i} onClick={() => setLyricsTab(i + 1)}
+                      className={`shrink-0 h-7 px-3 rounded-full border text-xs font-medium transition-colors ${
+                        (lyricsTab || 1) === i + 1 ? 'border-accent bg-accent/20 text-accent-light' : 'border-border text-muted hover:text-[#f5f5f5]'
+                      }`}>{t.title}</button>
+                  ))}
+                </div>
+                {(() => {
+                  const ti = (lyricsTab || 1) - 1
+                  const tr = translations[ti]
+                  if (!tr) return null
+                  return (
+                    <>
+                      <textarea className="input resize-y font-mono text-xs leading-relaxed min-h-[7rem]" value={tr.text}
+                        onChange={e => setTranslations(ts => ts.map((t, i) => (i === ti ? { ...t, text: e.target.value } : t)))} />
+                      <div className="flex items-center justify-between gap-2 text-[11px] text-muted">
+                        <span>{tr.ai ? `Translated${tr.from ? ` from ${tr.from}` : ''} by AI — check it reads right before Sunday.` : 'Saved with the song.'}</span>
+                        <button onClick={() => { if (slideTranslation === tr.title) setSlideTranslation(''); setTranslations(ts => ts.filter((_, i) => i !== ti)); setLyricsTab(0) }}
+                          className="shrink-0 flex items-center gap-1 hover:text-red-400 transition-colors"><Trash2 size={11} /> Remove</button>
+                      </div>
+                    </>
+                  )
+                })()}
+                <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-border/60">
+                  <span className="text-[11px] text-muted mr-1">On the slides, under each line:</span>
+                  {[{ title: '' }, ...translations].map(t => (
+                    <button key={t.title || 'none'} onClick={() => setSlideTranslation(t.title)}
+                      className={`h-7 px-3 rounded-full border text-xs font-medium transition-colors ${
+                        slideTranslation === t.title ? 'border-accent bg-accent/20 text-accent-light' : 'border-border text-muted hover:text-[#f5f5f5]'
+                      }`}>{t.title || 'None'}</button>
+                  ))}
+                </div>
+              </>
+            )}
           </div>
         )}
 
@@ -1203,7 +1347,7 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
             </label>
           </div>
           <p className="text-[11px] text-muted leading-snug">
-            A long line shows as two rows on the slide so the text stays large. <span className="text-accent-light">/</span> marks the split — click the line to move it to where the singers breathe, or keep it on one line. The lyrics and chord chart don't change; to change the words, go back to <strong>Lyrics</strong>.
+            A long line shows as two rows on the slide so the text stays large. <span className="text-accent-light">/</span> marks the split — click the line to move it to where the singers breathe, or keep it on one line. The words come from the <strong>Chord Chart</strong> — change them there.
           </p>
         </div>
 
@@ -1285,7 +1429,7 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
                         </div>
                       ))}
                     </div>
-                    <SlideMini lines={slide.lines} subs={secSubs[si]} breaks={lineBreaks} auto={autoBreaks} />
+                    <div className="lg:hidden"><SlideMini lines={slide.lines} subs={secSubs[si]} breaks={lineBreaks} auto={autoBreaks} /></div>
                   </div>
                 ))}
               </div>
@@ -1295,6 +1439,25 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
           )
         })}
       </div>
+
+      {/* The slides as they'll look, in the song's order — beside the editing pane */}
+      <aside className="hidden lg:block sticky top-0 max-h-[calc(100dvh-12rem)] overflow-y-auto rounded-xl border border-border bg-card p-2.5 space-y-2">
+        <p className="text-[10px] font-semibold uppercase tracking-widest text-muted px-0.5">Preview · {slides.length + 1} slides</p>
+        <div className="aspect-video rounded bg-black border border-border/60 flex flex-col items-center justify-center px-2 text-center overflow-hidden" style={{ containerType: 'inline-size' }}>
+          <p className="text-white font-bold leading-tight" style={{ fontSize: '8cqw' }}>{title || 'Song title'}</p>
+          {artist && <p className="text-white/70 font-semibold leading-tight mt-0.5" style={{ fontSize: '4.5cqw' }}>{artist}</p>}
+        </div>
+        {(() => {
+          const subs = subTextAll ? translationForSlides(slides, subTextAll, rawLyrics) : []
+          return slides.map((sl, i) => (
+            <div key={i}>
+              {sl.label && <p className="text-[10px] font-semibold uppercase tracking-wider text-accent-light px-0.5 pt-1">{sl.label}</p>}
+              <SlidePreview lines={sl.lines} subs={subs[i]} breaks={lineBreaks} auto={autoBreaks} />
+            </div>
+          ))
+        })()}
+      </aside>
+      </div>
     )
   }
 
@@ -1302,7 +1465,7 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
     if (sectionOrder.length === 0) return (
       <div className="text-center py-10 text-muted space-y-3">
         <ListOrdered size={32} className="mx-auto opacity-30" />
-        <p className="text-sm">No sections detected. Go back to <strong>Lyrics</strong> and add <code className="bg-card px-1 rounded">[Verse 1]</code>, <code className="bg-card px-1 rounded">[Chorus]</code> etc., then reformat.</p>
+        <p className="text-sm">No sections detected. Go back to the <strong>Chord Chart</strong> and add <code className="bg-card px-1 rounded">[Verse 1]</code>, <code className="bg-card px-1 rounded">[Chorus]</code> etc., then reformat.</p>
       </div>
     )
     const fromLyrics = lyricsOrder(rawLyrics, sectionsMap)
@@ -1317,78 +1480,7 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
           canReset={fromLyrics.length > 0 && !same}
           onReset={() => setOrder(fromLyrics.map(label => ({ id: crypto.randomUUID(), label })))}
         />
-        <p className="text-xs text-muted text-center">Drag <span className="inline-block align-middle">⋮⋮</span> to reorder · change the words in <strong>Lyrics</strong></p>
-      </div>
-    )
-  }
-
-  const renderStep4 = () => {
-    const applyKey = (root, acc, mode) => {
-      const isNashville = root === 'Nashville'
-      const noteDisplay = !root || isNashville ? '' : acc === 'b' ? `${root}♭` : acc === '#' ? `${root}#` : root
-      const composed = isNashville ? 'Nashville Number System' : root ? `${noteDisplay} ${mode}` : ''
-      setSongKey(composed)
-    }
-    const handleRoot = r => { setKeyRoot(r); applyKey(r, keyAccidental, keyMode) }
-    const handleAcc  = a => { setKeyAccidental(a); applyKey(keyRoot, a, keyMode) }
-    const handleMode = m => { setKeyMode(m); applyKey(keyRoot, keyAccidental, m) }
-
-    const diatonicLookup = keyRoot && keyRoot !== 'Nashville' ? DIATONIC_KEY_MAP[keyRoot]?.[keyAccidental] : null
-    const diatonic = (diatonicLookup ? DIATONIC[diatonicLookup] : null) || []
-    const isNashville = keyRoot === 'Nashville'
-    const accidentalDisabled = a => !DIATONIC_KEY_MAP[keyRoot]?.[a]
-
-    return (
-      <div className="space-y-3">
-        {/* One-line key bar + chord palette */}
-        <div className="rounded-xl border border-border bg-card px-3 py-2 flex flex-wrap items-center gap-x-1.5 gap-y-1.5">
-          <span className="text-[10px] uppercase tracking-widest text-muted">Key</span>
-          <select className="input !w-[5.5rem] !h-8 !py-0 !px-2 text-sm" value={keyRoot} onChange={e => handleRoot(e.target.value)}>
-            <option value="">—</option>
-            {KEY_ROOTS.map(r => <option key={r} value={r}>{r}</option>)}
-            <option value="Nashville">Nashville</option>
-          </select>
-          {keyRoot && !isNashville && (
-            <>
-              <select className="input !w-14 !h-8 !py-0 !px-2 text-sm" value={keyAccidental} onChange={e => handleAcc(e.target.value)}>
-                {[['', '♮'], ['#', '♯'], ['b', '♭']].map(([val, sym]) => (
-                  <option key={val} value={val} disabled={accidentalDisabled(val)}>{sym}</option>
-                ))}
-              </select>
-              <select className="input !w-[5.5rem] !h-8 !py-0 !px-2 text-sm" value={keyMode} onChange={e => handleMode(e.target.value)}>
-                <option>Major</option><option>Minor</option>
-              </select>
-            </>
-          )}
-          {diatonic.length > 0 && (
-            <>
-              <span className="h-5 w-px bg-border" />
-              {diatonic.map((chord, i) => (
-                <button key={chord} onClick={() => insertChordAtCursor(chord)} title={`Insert ${chord}`}
-                  className="h-8 px-1.5 rounded-lg border border-border bg-surface text-sm font-medium hover:bg-accent/10 hover:border-accent/40 hover:text-accent-light transition-colors">
-                  <span className="text-[9px] text-muted mr-1">{NUMERALS[i]}</span>{chord}
-                </button>
-              ))}
-            </>
-          )}
-        </div>
-
-        {/* Chord chart textarea */}
-        <div className="space-y-1.5">
-          <div className="flex items-baseline justify-between gap-3">
-            <label className="label !mb-0">Chord Chart</label>
-            <p className="text-[11px] text-muted">
-              Place chords above lyric lines using spaces to align them.{diatonic.length > 0 && ' Click a chord above to insert at cursor.'}
-            </p>
-          </div>
-          <textarea id="chord-chart-area"
-            className="input resize-none font-mono text-sm leading-relaxed"
-            style={{ height: 'max(16rem, calc(92dvh - 380px))' }}
-            placeholder={hint(`[Verse 1]\nG         D      Em    C\nAmazing grace how sweet the sound\nG         D         G\nThat saved a wretch like me\n\n[Chorus]\nC    G      D        Em\nMy chains are gone I've been set free`)}
-            value={chordChart}
-            onChange={e => setChordChart(e.target.value)}
-          />
-        </div>
+        <p className="text-xs text-muted text-center">Drag <span className="inline-block align-middle">⋮⋮</span> to reorder · change the words in the <strong>Chord Chart</strong></p>
       </div>
     )
   }
@@ -1413,37 +1505,62 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
     }
   }
 
-  const renderStep5 = () => {
-    const effTMode = tMode || keyMode
-    const keyOptions = transposeKeyOptions(songKey, effTMode)
-    const origNote = keyRoot && keyRoot !== 'Nashville' ? keyRoot + keyAccidental : ''
-    const setOriginalKey = (note, mode) => {
-      setKeyMode(mode)
-      const k = note ? parseKey(`${note} ${mode}`) : null
-      if (!k) { setKeyRoot(''); setKeyAccidental(''); setSongKey(''); return }
-      setKeyRoot(k.root); setKeyAccidental(k.accidental)
-      setSongKey(formatKey(k.root, k.accidental, k.mode))
-    }
-    const removeKey = k => setTransposedKeys(prev => prev.filter(x => x !== k))
-    return (
-    <div className="space-y-5">
-      {lookup.status === 'loading' && (
-        <div className="flex items-center gap-2 text-xs text-muted"><Loader2 size={12} className="animate-spin" /> Looking up original song details…</div>
-      )}
-      {lookup.status === 'done' && (
-        <div className="rounded-lg border border-accent/30 bg-accent/10 px-3 py-2 text-[11px] text-accent-light flex items-start gap-2">
-          <Sparkles size={12} className="shrink-0 mt-0.5" />
-          <span>Auto-filled from the original song: {lookup.filled.join(', ')}. These are best-effort suggestions — please verify and edit as needed.</span>
-        </div>
-      )}
+  // ── Chord Chart step helpers ──────────────────────────────────────────────────
+  const shortKeyName = k => (k || '').replace(/ Major$/, '').replace(/ Minor$/, 'm')
+  const applyKey = (root, acc, mode) => {
+    const isNash = root === 'Nashville'
+    const noteDisplay = !root || isNash ? '' : acc === 'b' ? `${root}♭` : acc === '#' ? `${root}#` : root
+    const composed = isNash ? 'Nashville Number System' : root ? `${noteDisplay} ${mode}` : ''
+    // The chart is in the song's key: a different "Edit in" view is folded back first.
+    commitView(); setEditKey(''); setViewText('')
+    setSongKey(composed)
+  }
+  const handleRoot = r => { setKeyRoot(r); applyKey(r, keyAccidental, keyMode) }
+  const handleAcc  = a => { setKeyAccidental(a); applyKey(keyRoot, a, keyMode) }
+  const handleMode = m => { setKeyMode(m); applyKey(keyRoot, keyAccidental, m) }
 
+  // Chords in the key being edited, to tap into the chart at the cursor.
+  const chordPalette = () => {
+    const k = parseKey(editKey || songKey)
+    const lookup = k ? DIATONIC_KEY_MAP[k.root]?.[k.accidental || ''] : null
+    const diatonic = (lookup ? DIATONIC[lookup] : null) || []
+    if (!diatonic.length) return null
+    return (
+      <div className="flex flex-wrap items-center gap-1">
+        {diatonic.map((chord, i) => (
+          <button key={chord} onClick={() => insertChordAtCursor(chord)} onMouseDown={e => e.preventDefault()} title={`Insert ${chord}`}
+            className="h-7 px-1.5 rounded-lg border border-border bg-surface text-sm font-medium hover:bg-accent/10 hover:border-accent/40 hover:text-accent-light transition-colors">
+            <span className="text-[9px] text-muted mr-1">{NUMERALS[i]}</span>{chord}
+          </button>
+        ))}
+      </div>
+    )
+  }
+
+  const songDetailsRow = () => (
+    <>
       {/* Song details on one line: key (set on the Chords step), tempo, CCLI # */}
-      <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
-        <button type="button" onClick={() => setStep(4)} title="Original key — change on the Chords step"
-          className={`h-9 min-w-0 flex items-center justify-center gap-1 px-1 sm:px-1.5 rounded-lg border hover:border-accent/50 ${songKey ? 'border-border bg-card' : 'border-dashed border-border'}`}>
-          <span className="text-[9px] uppercase tracking-normal sm:tracking-wider text-muted shrink-0">Key</span>
-          <span className={`truncate ${songKey ? 'text-sm font-semibold' : 'text-xs text-muted'}`}>{songKey ? songKey.replace(' Major', '').replace(' Minor', 'm') : 'Set'}</span>
-        </button>
+      <div className="grid grid-cols-2 sm:grid-cols-[minmax(0,1.6fr)_1fr_1fr_1fr] gap-1.5 sm:gap-2">
+        <div className="h-9 min-w-0 flex items-center gap-0.5 px-1 rounded-lg border border-border bg-card" title="The key the chart is written in">
+          <span className="text-[9px] uppercase tracking-normal sm:tracking-wider text-muted shrink-0 px-0.5">Key</span>
+          <select className="min-w-0 flex-1 bg-transparent text-sm font-semibold focus:outline-none" value={keyRoot} onChange={e => handleRoot(e.target.value)} aria-label="Key note">
+            <option value="">—</option>
+            {KEY_ROOTS.map(r => <option key={r} value={r}>{r}</option>)}
+            <option value="Nashville">Nashville</option>
+          </select>
+          {keyRoot && keyRoot !== 'Nashville' && (
+            <>
+              <select className="w-8 bg-transparent text-sm focus:outline-none" value={keyAccidental} onChange={e => handleAcc(e.target.value)} aria-label="Sharp or flat">
+                {[['', '♮'], ['#', '♯'], ['b', '♭']].map(([val, sym]) => (
+                  <option key={val} value={val} disabled={!DIATONIC_KEY_MAP[keyRoot]?.[val]}>{sym}</option>
+                ))}
+              </select>
+              <select className="w-11 bg-transparent text-xs focus:outline-none" value={keyMode} onChange={e => handleMode(e.target.value)} aria-label="Major or minor">
+                <option value="Major">Maj</option><option value="Minor">Min</option>
+              </select>
+            </>
+          )}
+        </div>
         <label className="h-9 min-w-0 flex items-center justify-center gap-1 px-1 sm:px-1.5 rounded-lg border border-border bg-card focus-within:border-accent cursor-text">
           <span className="text-[9px] uppercase tracking-normal sm:tracking-wider text-muted shrink-0">BPM</span>
           <input className="w-full min-w-0 max-w-[2.75rem] bg-transparent text-[13px] sm:text-sm font-semibold tracking-tight sm:tracking-normal focus:outline-none placeholder:font-normal placeholder:text-muted/40 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
@@ -1515,94 +1632,101 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
         </div>
       )}
 
-      {/* Transposed keys, each with a star (preferred key) and a note (e.g. Male key) */}
-      <div className="rounded-xl border border-border bg-card p-3 space-y-2.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <p className="text-sm font-semibold mr-auto">Transposed Keys</p>
-          {keysSaved && !wantTransposed && <span className="flex items-center gap-1 text-[11px] text-green-400"><Check size={12} /> Saved</span>}
-          <button type="button" disabled={!keyOptions.length}
-            onClick={() => { setWantTransposed(v => !v); setPendingKeys([]); setKeysSaved(false) }}
+    </>
+  )
+
+  const renderStep4 = () => {
+    const effTMode = tMode || keyMode
+    const keyOptions = transposeKeyOptions(songKey, effTMode)
+    const origNote = keyRoot && keyRoot !== 'Nashville' ? keyRoot + keyAccidental : ''
+    const setOriginalKey = (note, mode) => {
+      setKeyMode(mode)
+      const k = note ? parseKey(`${note} ${mode}`) : null
+      if (!k) { setKeyRoot(''); setKeyAccidental(''); setSongKey(''); return }
+      setKeyRoot(k.root); setKeyAccidental(k.accidental)
+      setSongKey(formatKey(k.root, k.accidental, k.mode))
+    }
+    const removeKey = k => setTransposedKeys(prev => prev.filter(x => x !== k))
+    return (
+    <div className="space-y-5">
+      {lookup.status === 'loading' && (
+        <div className="flex items-center gap-2 text-xs text-muted"><Loader2 size={12} className="animate-spin" /> Looking up original song details…</div>
+      )}
+      {lookup.status === 'done' && (
+        <div className="rounded-lg border border-accent/30 bg-accent/10 px-3 py-2 text-[11px] text-accent-light flex items-start gap-2">
+          <Sparkles size={12} className="shrink-0 mt-0.5" />
+          <span>Auto-filled from the original song: {lookup.filled.join(', ')}. These are best-effort suggestions — please verify and edit as needed.</span>
+        </div>
+      )}
+
+      {/* Worship Leader notes, saved with the song */}
+      <div className="rounded-xl border border-border bg-card p-3 space-y-1.5">
+        <div className="flex items-baseline justify-between gap-2">
+          <p className="text-sm font-semibold">Worship Leader Notes</p>
+          <p className="text-[11px] text-muted">Shown from the notes button in the Song Viewer</p>
+        </div>
+        <textarea className="input resize-y text-sm min-h-[5rem]" value={notes} onChange={e => setNotes(e.target.value)}
+          placeholder={hint('e.g. Start soft, keys only on V1 · build into the bridge · tag the last chorus twice')} />
+      </div>
+
+      {/* Keys: the song's key, the keys it's sung in (with a note each), and the preferred key */}
+      <div className="rounded-xl border border-border bg-card p-3 space-y-2">
+        <div className="flex items-center gap-2">
+          <p className="text-sm font-semibold mr-auto">Keys</p>
+          {keysSaved && <span className="flex items-center gap-1 text-[11px] text-green-400"><Check size={12} /> Saved</span>}
+          <button type="button" disabled={!songKey || songKey === 'Nashville Number System'} onClick={() => { setAddKeyOpen(true); setKeysSaved(false) }}
             className="h-8 px-3 rounded-lg border border-accent/50 bg-accent/10 text-xs font-medium text-accent-light hover:bg-accent/20 transition-colors disabled:opacity-30 disabled:cursor-not-allowed flex items-center gap-1">
-            {wantTransposed ? <X size={12} /> : <Plus size={12} />} {wantTransposed ? 'Cancel' : 'Add Keys'}
+            <Plus size={12} /> Add Key
           </button>
         </div>
-        {!songKey && <p className="text-[11px] text-muted">Set the Original Key on the Chords step to add transposed keys.</p>}
-        {wantTransposed && keyOptions.length > 0 && (
-          <div className="rounded-lg border border-accent/30 bg-accent/5 p-2 space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[11px] text-muted">Transpose to</span>
-              <select className="input !w-[5.5rem] !h-8 !py-0 !px-2 text-sm" value={effTMode}
-                onChange={e => { setTMode(e.target.value); setPendingKeys([]) }} aria-label="Major or minor">
-                <option>Major</option><option>Minor</option>
-              </select>
-            </div>
-            <div className="flex flex-wrap items-center gap-1">
-              {keyOptions.map(k => {
-                const added = transposedKeys.includes(k)
-                const picked = pendingKeys.includes(k)
+        {!songKey ? (
+          <p className="text-[11px] text-muted">Set the song's Key on the Chord Chart step to add other keys.</p>
+        ) : (
+          <>
+            <ul className="divide-y divide-border/60" role="radiogroup" aria-label="Preferred key">
+              {[songKey, ...transposedKeys.filter(k => k !== songKey)].map(k => {
+                const original = k === songKey
+                const pref = (preferredKey || songKey) === k
                 return (
-                  <button key={k} type="button" disabled={added} aria-pressed={picked}
-                    onClick={() => setPendingKeys(prev => (prev.includes(k) ? prev.filter(x => x !== k) : [...prev, k]))}
-                    className={`px-2 h-8 min-w-[2.25rem] rounded-md border text-xs font-medium transition-colors ${
-                      added ? 'border-border text-muted/40 cursor-default' :
-                      picked ? 'border-accent bg-accent/20 text-accent-light' : 'border-border text-muted hover:text-[#f5f5f5] hover:border-accent/40'
-                    }`}>{(added || picked) && <Check size={9} className="inline mr-0.5" />}{k.replace(/ (Major|Minor)$/, '')}</button>
+                  <li key={k} className="flex items-center gap-3 py-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="flex items-baseline gap-2">
+                        <span className="text-base font-bold">{shortKeyName(k)}</span>
+                        {original && <span className="text-[10px] uppercase tracking-wider text-muted">Song key</span>}
+                        {pref && <span className="text-[10px] uppercase tracking-wider text-accent-light flex items-center gap-0.5"><Star size={10} fill="currentColor" /> Preferred</span>}
+                      </p>
+                      {keyNotes[k] && <p className="text-xs text-muted truncate">{keyNotes[k]}</p>}
+                    </div>
+                    {!pref && (
+                      <button type="button" role="radio" aria-checked={false} onClick={() => setPreferredKey(k)}
+                        className="text-[11px] text-muted hover:text-accent-light px-2 h-7 rounded-lg border border-border hover:border-accent/40">Make preferred</button>
+                    )}
+                    <button type="button" onClick={() => setAddKeyOpen({ key: k })} aria-label={`Edit note for ${k}`} title="Edit note"
+                      className="w-7 h-7 flex items-center justify-center rounded-lg text-muted hover:text-[#f5f5f5] hover:bg-[#2e2e2e]"><Pencil size={13} /></button>
+                    {original ? <span className="w-7" /> : (
+                      <button type="button" onClick={() => { removeKey(k); if (preferredKey === k) setPreferredKey('') }} aria-label={`Remove ${k}`}
+                        className="w-7 h-7 flex items-center justify-center rounded-lg text-muted hover:text-red-400 hover:bg-[#2e2e2e]"><X size={14} /></button>
+                    )}
+                  </li>
                 )
               })}
-            </div>
-            <button type="button" disabled={!pendingKeys.length || saving}
-              onClick={async () => {
-                const next = [...transposedKeys, ...pendingKeys.filter(k => !transposedKeys.includes(k))]
-                setTransposedKeys(next)
-                const ok = await handleSave({ keys: next, stayOpen: true })
-                if (ok) { setPendingKeys([]); setWantTransposed(false); setKeysSaved(true) }
-              }}
-              className="btn-primary w-full !h-9 !py-0 text-sm flex items-center justify-center gap-1.5 disabled:opacity-40">
-              {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
-              {pendingKeys.length ? `Save ${pendingKeys.length} key${pendingKeys.length > 1 ? 's' : ''}` : 'Select keys to add'}
-            </button>
-          </div>
+            </ul>
+            <p className="text-[11px] text-muted">The Song Library opens songs in the preferred key.{transposedKeys.length > 0 && !hasChords(chordChart) ? ' No chords in the chart yet.' : ''}</p>
+          </>
         )}
-        {songKey && (() => {
-          const allKeys = [songKey, ...transposedKeys.filter(k => k !== songKey)]
-          const short = k => k.replace(/ Major$/, '').replace(/ Minor$/, 'm')
-          return (
-            <>
-              <div className="grid grid-cols-[4.5rem_minmax(0,1fr)_3.75rem_1.75rem] items-center gap-x-2 text-[10px] uppercase tracking-widest text-muted px-0.5">
-                <span>Key</span><span>Note</span><span className="text-center">Preferred</span><span />
-              </div>
-              <ul className="divide-y divide-border/60" role="radiogroup" aria-label="Preferred key">
-                {allKeys.map(k => {
-                  const original = k === songKey
-                  const pref = preferredKey === k
-                  return (
-                    <li key={k} className="grid grid-cols-[4.5rem_minmax(0,1fr)_3.75rem_1.75rem] items-center gap-x-2 py-1.5">
-                      <span className="flex items-baseline gap-1.5 min-w-0">
-                        <span className="text-sm font-semibold">{short(k)}</span>
-                        {original && <span className="text-[10px] text-muted">Original</span>}
-                      </span>
-                      <input className="input !h-8 !py-0 !px-2 text-xs w-full max-w-[14rem]" placeholder="e.g. Male key"
-                        value={keyNotes[k] || ''} onChange={e => setKeyNotes(n => ({ ...n, [k]: e.target.value }))} aria-label={`Note for ${k}`} />
-                      <button type="button" role="radio" aria-checked={pref} onClick={() => setPreferredKey(k)} aria-label={`Preferred key ${short(k)}`}
-                        className="justify-self-center w-8 h-8 flex items-center justify-center">
-                        <span className={`w-[18px] h-[18px] rounded-full border-2 flex items-center justify-center transition-colors ${pref ? 'border-accent' : 'border-[#555] hover:border-accent/60'}`}>
-                          {pref && <span className="w-2 h-2 rounded-full bg-accent" />}
-                        </span>
-                      </button>
-                      {original ? <span /> : (
-                        <button type="button" onClick={() => { removeKey(k); if (pref) setPreferredKey('') }} aria-label={`Remove ${k}`}
-                          className="w-7 h-7 flex items-center justify-center rounded-lg text-muted hover:text-red-400 hover:bg-[#2e2e2e]"><X size={14} /></button>
-                      )}
-                    </li>
-                  )
-                })}
-              </ul>
-              <p className="text-[11px] text-muted">Songs open in the preferred key from the Song Library.</p>
-            </>
-          )
-        })()}
-        {transposedKeys.length > 0 && !hasChords(chordChart) && <p className="text-[11px] text-amber-400/80">No chords entered yet.</p>}
       </div>
+      {addKeyOpen && (
+        <AddKeyDialog songKey={songKey} existing={transposedKeys} editing={addKeyOpen.key}
+          note={addKeyOpen.key ? keyNotes[addKeyOpen.key] || '' : ''} saving={saving}
+          onClose={() => setAddKeyOpen(false)}
+          onSave={async (k, note) => {
+            const nextKeys = k === songKey || transposedKeys.includes(k) ? transposedKeys : [...transposedKeys, k]
+            const nextNotes = { ...keyNotes, [k]: note.trim() }
+            setTransposedKeys(nextKeys); setKeyNotes(nextNotes)
+            const ok = await handleSave({ keys: nextKeys, notes: nextNotes, stayOpen: true })
+            if (ok) { setAddKeyOpen(false); setKeysSaved(true) }
+          }} />
+      )}
 
       {/* Song Library: rotation, then Themes / Occasion / Language as vertical lists */}
       {(() => {
@@ -1695,7 +1819,7 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
   }
 
   // Unsaved-changes guard: closing with edits asks to Save or Discard instead of losing them.
-  const snapshot = JSON.stringify([title, artist, ccliNumber, rawLyrics, chordChart, songKey, bpm, themes, occasions, rotation, transposedKeys, keyNotes, preferredKey, youtubeUrl, linesPerSlide, translations, language, slideTranslation, lineBreaks, autoBreaks])
+  const snapshot = JSON.stringify([title, artist, ccliNumber, rawLyrics, chordChart, notes, songKey, bpm, themes, occasions, rotation, transposedKeys, keyNotes, preferredKey, youtubeUrl, linesPerSlide, translations, language, slideTranslation, lineBreaks, autoBreaks])
   const initialSnapshot = useRef(null)
   if (initialSnapshot.current === null) initialSnapshot.current = snapshot
   const dirty = snapshot !== initialSnapshot.current
@@ -1746,7 +1870,6 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
           {step === 2 && renderStep2()}
           {step === 3 && renderStep3()}
           {step === 4 && renderStep4()}
-          {step === 5 && renderStep5()}
 
           {/* Editing on a phone: Back / Delete / Next at the end of the page (X saves and closes) */}
           {editing && (
@@ -1766,7 +1889,7 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
                   <Trash2 size={18} />
                 </button>
               )}
-              {step < 5 ? (
+              {step < 4 ? (
                 <button onClick={() => goTo(step + 1)} disabled={!canAdvance()} aria-label="Next" title="Next" className="ml-auto btn-primary h-10 w-12 !p-0 flex items-center justify-center disabled:opacity-40">
                   <ChevronRight size={20} />
                 </button>
@@ -1806,23 +1929,23 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
 
           <div className="flex items-center gap-2">
             {/* Save is always available once we have lyrics */}
-            {rawLyrics.trim() && (
-              <button onClick={handleSave} disabled={saving} aria-label="Save song" title="Save song"
+            {chartText.trim() && (
+              <button onClick={() => handleSave()} disabled={saving} aria-label="Save song" title="Save song"
                 className="btn-secondary flex items-center justify-center gap-1.5 !px-3 sm:!px-4 h-9">
                 {saving ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
                 <span className="hidden sm:inline">{saving ? 'Saving…' : 'Save Song'}</span>
               </button>
             )}
 
-            {step < 5 ? (
+            {step < 4 ? (
               <button onClick={() => goTo(step + 1)} disabled={!canAdvance()}
-                aria-label={step === 1 ? 'Next: Format Slides' : step === 2 ? 'Next: Arrange' : step === 3 ? 'Next: Add Chords' : 'Next: Song Details'}
+                aria-label={step === 1 ? 'Next: Slides' : step === 2 ? 'Next: Arrange' : 'Next: Song Details'}
                 className="btn-primary flex items-center justify-center gap-1.5 !px-3 sm:!px-4 h-9 disabled:opacity-40">
-                <span className="hidden sm:inline">{step === 1 ? 'Format Slides' : step === 2 ? 'Arrange' : step === 3 ? 'Add Chords' : 'Song Details'}</span>
+                <span className="hidden sm:inline">{step === 1 ? 'Slides' : step === 2 ? 'Arrange' : 'Song Details'}</span>
                 <ChevronRight size={16} />
               </button>
             ) : (
-              <button onClick={handleSave} disabled={saving} aria-label="Save and finish" title="Save & Finish"
+              <button onClick={() => handleSave()} disabled={saving} aria-label="Save and finish" title="Save & Finish"
                 className="btn-primary flex items-center justify-center gap-1.5 !px-3 sm:!px-4 h-9">
                 {saving ? <Loader2 size={15} className="animate-spin" /> : <Check size={16} />}
                 <span className="hidden sm:inline">{saving ? 'Saving…' : 'Save & Finish'}</span>
