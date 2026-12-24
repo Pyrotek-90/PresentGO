@@ -21,6 +21,8 @@ struct SongEditorView: View {
     }
 
     @State private var step: Step = .chart
+    /// The Song pane on the Chord Chart step: open or folded away (remembered).
+    @AppStorage("songPaneOpen") private var songOpen = true
     /// Needs Review (imported songs): checks tick as each step is visited; the leader can change them.
     @State private var review: SongReview?
     @State private var reviewManual: Set<String> = []
@@ -414,21 +416,57 @@ struct SongEditorView: View {
 
     private var chartStep: some View {
         Form {
-            // Song: the details that used to be on the Details step.
+            // Song: title, artist, key, tempo, CCLI, writers, copyright. Folds away for more chart room.
             Section {
-                TextField("Song title", text: $title).font(.title3.weight(.semibold))
-                TextField("Artist", text: $artist)
-                HStack(alignment: .top, spacing: 14) {
-                    labeled("Key") { keyField }.frame(width: 80, alignment: .leading)
-                    labeled("Tempo (BPM)") { TextField("e.g. 72", text: $bpm).keyboardType(.numberPad) }
-                        .frame(width: 110, alignment: .leading)
-                    labeled("CCLI Song #") { TextField("e.g. 1234567", text: $ccli).keyboardType(.numberPad) }
+                if songOpen {
+                    // Wide screens: title and artist side by side; key, tempo and CCLI on one row; writers and copyright on one row.
+                    if hSize == .regular {
+                        HStack(alignment: .top, spacing: 14) {
+                            labeled("Song Title") { TextField("Song title", text: $title).font(.headline) }
+                            labeled("Artist") { TextField("Artist", text: $artist) }
+                        }
+                    } else {
+                        labeled("Song Title") { TextField("Song title", text: $title).font(.headline) }
+                        labeled("Artist") { TextField("Artist", text: $artist) }
+                    }
+                    HStack(alignment: .top, spacing: 14) {
+                        labeled("Key") { keyField }.frame(width: 80, alignment: .leading)
+                        labeled("Tempo (BPM)") { TextField("e.g. 72", text: $bpm).keyboardType(.numberPad) }
+                            .frame(width: 110, alignment: .leading)
+                        labeled("CCLI Song #") { TextField("e.g. 1234567", text: $ccli).keyboardType(.numberPad) }
+                    }
+                    if hSize == .regular {
+                        HStack(alignment: .top, spacing: 14) {
+                            labeled("Writers") { TextField("e.g. Matt Crocker, Scott Ligertwood", text: $author) }
+                            labeled("Copyright") { TextField("© year, publisher", text: $copyright) }
+                        }
+                    } else {
+                        labeled("Writers") { TextField("e.g. Matt Crocker, Scott Ligertwood", text: $author) }
+                        labeled("Copyright") { TextField("© year, publisher", text: $copyright) }
+                    }
+                } else {
+                    Button { withAnimation(.snappy) { songOpen = true } } label: {
+                        HStack(spacing: 6) {
+                            Text(title.isEmpty ? "Untitled song" : title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                            Text([artist, key.isEmpty ? "" : Song.shortKey(key), bpm.isEmpty ? "" : "\(bpm) BPM"].filter { !$0.isEmpty }.joined(separator: " · "))
+                                .font(.caption).foregroundStyle(.secondary)
+                            Spacer(minLength: 0)
+                        }
+                        .lineLimit(1)
+                    }
+                    .accessibilityHint("Shows the song's details")
                 }
-                labeled("Writers") { TextField("e.g. Matt Crocker, Scott Ligertwood", text: $author) }
-                labeled("Copyright") { TextField("© year, publisher", text: $copyright) }
             } header: {
                 HStack(spacing: 8) {
-                    Text("Song")
+                    Button { withAnimation(.snappy) { songOpen.toggle() } } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "chevron.right").font(.caption2.weight(.bold))
+                                .rotationEffect(.degrees(songOpen ? 90 : 0))
+                            Text("Song")
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(songOpen ? "Hide song details" : "Show song details")
                     Spacer()
                     searchImportTools
                     if isPro {
@@ -802,8 +840,8 @@ struct SongEditorView: View {
     }
 
     /// A label column and its fields beside it, to keep each section compact.
-    private func fieldRow<Content: View>(_ label: String, @ViewBuilder _ content: () -> Content) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
+    private func fieldRow<Content: View>(_ label: String, center: Bool = false, @ViewBuilder _ content: () -> Content) -> some View {
+        HStack(alignment: center ? .center : .firstTextBaseline, spacing: 12) {
             Text(label.uppercased()).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
                 .frame(width: 78, alignment: .leading)
             content().frame(maxWidth: .infinity, alignment: .leading)
@@ -1008,7 +1046,7 @@ struct SongEditorView: View {
             notesSection
 
             Section {
-                fieldRow("Rotation") {
+                fieldRow("Rotation", center: true) {
                     Toggle("On the Rotation List", isOn: $rotation).font(.subheadline)
                 }
                 fieldRow("Language") {

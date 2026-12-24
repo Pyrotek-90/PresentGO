@@ -633,6 +633,9 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
   const [cleaningUp, setCleaningUp] = useState(false)
   const [cleanupErr, setCleanupErr] = useState(null)
   const [showInsertMenu, setShowInsertMenu] = useState(false)
+  // The Song pane on the Chord Chart step folds away (remembered); a new song always starts open.
+  const [songOpen, setSongOpen] = useState(() => { if (isNew) return true; try { return localStorage.getItem('stafflist.songPaneOpen') !== '0' } catch { return true } })
+  const toggleSongPane = open => { setSongOpen(open); try { localStorage.setItem('stafflist.songPaneOpen', open ? '1' : '0') } catch { /* private mode */ } }
   // English (or other) translations shown with the slides: [{ title, text, from? }], text uses [Section] labels.
   const [translations, setTranslations] = useState(song?.metadata?.translations || [])
   const [lyricsTab, setLyricsTab] = useState(0)          // 0 = lyrics, n = translations[n-1]
@@ -1244,20 +1247,35 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
         <p className="text-xs text-emerald-400 flex items-center gap-1.5"><Check size={12} /> {importNote}</p>
       )}
 
-      {/* Song: title, artist, key, tempo, CCLI, YouTube (moved here from Details) */}
-      <div className="rounded-xl border border-border bg-card p-3 space-y-2.5">
-        <p className="text-[10px] font-semibold uppercase tracking-widest text-muted">Song</p>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <div>
-            <label className="label !mb-1">Title *</label>
-            <input className="input" placeholder={hint("Amazing Grace")} value={title} onChange={e => setTitle(e.target.value)} />
+      {/* Song: title, artist, key, tempo, CCLI — folds away for more room to edit the chart */}
+      <div className="rounded-xl border border-border bg-card">
+        <button type="button" onClick={() => toggleSongPane(!songOpen)} aria-expanded={songOpen}
+          className={`w-full flex items-center gap-2 px-3 text-left ${songOpen ? 'pt-2.5 pb-1' : 'py-2.5'}`}>
+          <ChevronDown size={14} className={`text-muted shrink-0 transition-transform ${songOpen ? '' : '-rotate-90'}`} />
+          <span className="text-[10px] font-semibold uppercase tracking-widest text-muted shrink-0">Song</span>
+          {!songOpen && (
+            <span className="min-w-0 truncate text-sm">
+              <span className="font-semibold">{title || 'Untitled song'}</span>
+              <span className="text-muted">{[artist, songKey && shortKeyName(songKey), bpm && `${bpm} BPM`, ccliNumber && `CCLI ${ccliNumber}`].filter(Boolean).map(t => ` · ${t}`).join('')}</span>
+            </span>
+          )}
+        </button>
+        {songOpen && (
+          <div className="px-3 pb-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.7fr)] gap-2.5 items-end">
+            <div>
+              <label className="label !mb-1">Song Title *</label>
+              <input className="input !h-9 !py-0" placeholder={hint("Amazing Grace")} value={title} onChange={e => setTitle(e.target.value)} />
+            </div>
+            <div>
+              <label className="label !mb-1">Artist</label>
+              <input className="input !h-9 !py-0" placeholder={hint("John Newton")} value={artist} onChange={e => setArtist(e.target.value)} />
+            </div>
+            <div className="sm:col-span-2 lg:col-span-1 min-w-0">
+              <label className="label !mb-1">Key · Tempo · CCLI</label>
+              {songDetailsRow()}
+            </div>
           </div>
-          <div>
-            <label className="label !mb-1">Artist / Author</label>
-            <input className="input" placeholder={hint("John Newton")} value={artist} onChange={e => setArtist(e.target.value)} />
-          </div>
-        </div>
-        {songDetailsRow()}
+        )}
       </div>
 
       {/* The chord chart: section labels, chords and lyrics in one place */}
@@ -1865,13 +1883,13 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
         <p className="text-sm font-semibold py-1">Song Filters</p>
         <div className="divide-y divide-border/60">
           <FieldRow label="Rotation">
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3 min-h-[1.75rem]">
               <button type="button" role="switch" aria-checked={rotation === true} aria-label="Add to Rotation List"
                 onClick={() => setRotation(rotation !== true)}
                 className={`relative w-11 h-6 rounded-full transition-colors duration-200 shrink-0 ${rotation === true ? 'bg-accent' : 'bg-stone-400'}`}>
                 <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform duration-200 ${rotation === true ? 'translate-x-5' : 'translate-x-0'}`} />
               </button>
-              <p className="text-[11px] text-muted leading-snug">On the team's Rotation List — songs played regularly.</p>
+              <p className="text-xs text-muted leading-none">On the Rotation List — songs the team plays regularly.</p>
             </div>
           </FieldRow>
           <FieldRow label="Language" top>
