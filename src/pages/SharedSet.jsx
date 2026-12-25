@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { ChevronLeft, ChevronRight, Minus, Plus, Loader2, Music2, LinkIcon } from 'lucide-react'
+import { Minus, Plus, Loader2, Music2, LinkIcon } from 'lucide-react'
 import Wordmark from '../components/Wordmark'
 import { supabase } from '../lib/supabase'
 import { arrangedSlides } from '../lib/arrangement'
@@ -68,7 +68,12 @@ export default function SharedSet() {
     window.scrollTo({ top: 0 })
   }, [songs.length])
 
-  // Arrow keys, and a sideways swipe, move between songs.
+  // Keep the current song's tab in view in the strip up top (after a swipe or arrow key).
+  useEffect(() => {
+    document.querySelector('nav[aria-label="Songs"] [aria-current="true"]')?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' })
+  }, [index])
+
+  // The song tabs up top, arrow keys and a sideways swipe move between songs.
   useEffect(() => {
     const onKey = e => { if (e.key === 'ArrowRight') go(index + 1); if (e.key === 'ArrowLeft') go(index - 1) }
     window.addEventListener('keydown', onKey)
@@ -137,7 +142,7 @@ export default function SharedSet() {
         )}
       </header>
 
-      <main ref={topRef} className="flex-1 w-full max-w-3xl mx-auto px-5 sm:px-8 pt-6 pb-28">
+      <main ref={topRef} className="flex-1 w-full max-w-3xl mx-auto px-5 sm:px-8 pt-6 pb-10">
         {!song ? (
           <div className="text-center text-muted pt-20 space-y-2"><Music2 className="mx-auto" /><p>No songs in this set yet.</p></div>
         ) : (
@@ -159,23 +164,10 @@ export default function SharedSet() {
         )}
       </main>
 
-      {/* Back / Next song */}
-      {songs.length > 1 && (
-        <footer className="fixed bottom-0 inset-x-0 bg-black/90 backdrop-blur border-t border-white/10" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
-          <div className="max-w-3xl mx-auto px-3 py-2.5 flex items-center gap-2">
-            <button onClick={() => go(index - 1)} disabled={index === 0}
-              className="flex-1 h-12 rounded-xl border border-white/15 flex items-center justify-center gap-1.5 text-sm disabled:opacity-30 min-w-0">
-              <ChevronLeft size={18} className="shrink-0" /><span className="truncate">{index > 0 ? songs[index - 1].title : 'Back'}</span>
-            </button>
-            <span className="text-xs text-muted w-12 text-center shrink-0">{index + 1} / {songs.length}</span>
-            <button onClick={() => go(index + 1)} disabled={index === songs.length - 1}
-              className="flex-1 h-12 rounded-xl bg-accent/90 hover:bg-accent text-white flex items-center justify-center gap-1.5 text-sm disabled:opacity-30 min-w-0">
-              <span className="truncate">{index < songs.length - 1 ? songs[index + 1].title : 'Next'}</span><ChevronRight size={18} className="shrink-0" />
-            </button>
-          </div>
-        </footer>
-      )}
-      <p className="text-center text-[11px] text-muted/70 pb-24 px-6">Lyrics shared by your worship team for today. <Wordmark className="text-sm align-middle opacity-60" /></p>
+      <footer className="text-center text-[11px] text-muted/70 px-6 pb-8 space-y-1.5" style={{ paddingBottom: 'calc(2rem + env(safe-area-inset-bottom))' }}>
+        <p>Lyrics shared by your worship team for today.</p>
+        <Wordmark className="text-base opacity-60" />
+      </footer>
     </div>
   )
 }
