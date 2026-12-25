@@ -86,7 +86,7 @@ language sql stable security definer set search_path = public as $$
                       'arrangement', si.content -> 'arrangement'
                     ) order by si.position)
                from public.set_items si
-               join public.songs so on so.id::text = si.content ->> 'song_id'
+               join public.songs so on so.id::text = lower(si.content ->> 'song_id')   -- the app saves IDs in capitals
               where si.set_id = st.id and si.type = 'song'), '[]'::json))
     from public.set_shares sh
     join public.sets st on st.id = sh.set_id
