@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import QRCode from 'qrcode'
+import { supabase } from '../../lib/supabase'
 import { Monitor, Laptop, CheckCircle2, X, Loader2 } from 'lucide-react'
 
 // Web Presentation Mode helpers: the phone remote's QR code, wired displays (Audience / Stage)
@@ -143,6 +144,71 @@ export function DisplayList({ displays }) {
           </div>
         )
       })}
+    </div>
+  )
+}
+
+// ── Share Link ─────────────────────────────────────────────────────────────────
+// A link to the set's songs, lyrics only, for phones in the room when there's no TV or Wi-Fi to
+// mirror. One random link per set per day (the database makes it and checks the day).
+
+export const shareUrl = token => `${window.location.origin}/l/${token}`
+
+export async function createShareLink(setId) {
+  const now = new Date()
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+  let tz = null
+  try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone } catch { /* older browsers */ }
+  const { data, error } = await supabase.rpc('create_set_share', { p_set: setId, p_today: today, p_tz: tz })
+  if (error) {
+    if (/create_set_share|function .* does not exist|schema cache/i.test(error.message || '')) throw new Error('Share Link needs a database update first (supabase/migrations/2026-12-25_set_share_links.sql).')
+    throw new Error(error.message || 'Could not make the link.')
+  }
+  const row = Array.isArray(data) ? data[0] : data
+  if (!row?.token) throw new Error('Could not make the link.')
+  return { url: shareUrl(row.token), validOn: row.valid_on }
+}
+
+export function ShareLinkPanel({ setId }) {
+  const [link, setLink] = useState(null)
+  const [err, setErr] = useState(null)
+  const [qr, setQr] = useState(null)
+  const [copied, setCopied] = useState(false)
+
+  useEffect(() => {
+    let gone = false
+    createShareLink(setId).then(l => { if (!gone) setLink(l) }).catch(e => { if (!gone) setErr(e.message) })
+    return () => { gone = true }
+  }, [setId])
+  useEffect(() => {
+    if (!link) return
+    QRCode.toDataURL(link.url, { margin: 1, width: 440, errorCorrectionLevel: 'M' }).then(setQr).catch(() => setQr(null))
+  }, [link])
+
+  const day = link?.validOn ? (() => { const [y, m, d] = link.validOn.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }) })() : ''
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(link.url); setCopied(true); setTimeout(() => setCopied(false), 1800) } catch { /* the link is selectable */ }
+  }
+  const share = async () => {
+    try { await navigator.share({ title: 'Song lyrics for today', text: 'Follow along with today\'s songs:', url: link.url }) } catch { /* cancelled */ }
+  }
+
+  if (err) return <p className="text-sm text-red-400 text-center">{err}</p>
+  if (!link) return <p className="flex items-center justify-center gap-2 text-sm text-muted"><Loader2 size={16} className="animate-spin" /> Making the link…</p>
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-col items-center gap-3">
+        <div className="rounded-xl bg-white p-2.5" style={{ width: 240, height: 240 }}>
+          {qr && <img src={qr} alt="QR code for the shared lyrics link" width={220} height={220} />}
+        </div>
+        <span className="text-sm break-all text-center select-all font-medium">{link.url.replace(/^https?:\/\//, '')}</span>
+        <span className="text-xs text-muted text-center">Works on {day}. No sign-in needed — lyrics only, no chords or notes.</span>
+      </div>
+      <div className="grid grid-cols-3 gap-2">
+        <button onClick={copy} className="btn-secondary py-2.5 text-sm">{copied ? 'Copied' : 'Copy Link'}</button>
+        <button onClick={share} disabled={!navigator.share} className="btn-secondary py-2.5 text-sm disabled:opacity-40">Share…</button>
+        <a href={link.url} target="_blank" rel="noreferrer" className="btn-primary py-2.5 text-sm text-center">Open</a>
+      </div>
     </div>
   )
 }

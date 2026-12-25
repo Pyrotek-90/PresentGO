@@ -5,6 +5,7 @@ import { ChurchProvider } from './contexts/ChurchContext'
 import { UpgradeProvider } from './contexts/UpgradeContext'
 import { ThemeProvider } from './contexts/ThemeContext'
 import Respond from './pages/Respond'
+import SharedSet from './pages/SharedSet'
 import JoinTeam from './pages/JoinTeam'
 import ProtectedRoute from './components/ProtectedRoute'
 import Auth from './pages/Auth'
@@ -41,6 +42,7 @@ export default function App() {
                 (opened programmatically, token passed via sessionStorage) */}
             <Route path="/present/:setId" element={<PresentMode />} />
             <Route path="/respond/:token" element={<Respond />} />
+            <Route path="/l/:token" element={<SharedSet />} />
             <Route path="/join/:token" element={<JoinTeam />} />
 
             {/* Protected app routes */}

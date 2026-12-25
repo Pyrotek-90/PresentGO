@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { Check, Minus, ListMusic, MonitorPlay, Users, Upload, Tablet, Send, KeyRound, Tags, CalendarCheck } from 'lucide-react'
+import { Check, Minus, ListMusic, MonitorPlay, Users, Upload, Tablet, Send, KeyRound, Tags, CalendarCheck, Link2 } from 'lucide-react'
 import PublicLayout from '../components/PublicLayout'
 import Wordmark from '../components/Wordmark'
 import { useAuth } from '../contexts/AuthContext'
@@ -28,10 +28,11 @@ const FEATURES = [
     icon: MonitorPlay,
     plan: 'Solo and Pro',
     title: 'Present the slides you already prepared',
-    body: 'Your lyric slides are ready the moment a song is imported, so there is nothing more to set up on Sunday. Open the set, tap Present, and run the service from the controller with Up Next and Loop. Present directly from an iPad or iPhone: with AirPlay, the TV shows only the slide on screen while you keep the controls.',
+    body: 'Your lyric slides are ready the moment a song is imported, so there is nothing more to set up on Sunday. Open the set, tap Present, and run the service from the controller with Up Next and Loop. Present directly from an iPad or iPhone: with AirPlay, the TV shows only the slide on screen while you keep the controls. No TV or Wi-Fi? Share Link gives you a link for the day, and everyone follows the lyrics on their own phone.',
     points: [
       { icon: Tablet, text: 'Present from an iPad, iPhone or computer' },
       { icon: MonitorPlay, text: 'The TV shows only the Now Showing slide' },
+      { icon: Link2, text: 'No TV? Share a link and everyone reads the lyrics on their phone' },
       { icon: ListMusic, text: 'Songs, Scripture and other program items in run order' },
     ],
   },
@@ -70,6 +71,7 @@ const MATRIX = [
   ['Presenting', [
     ['Present lyrics: controller, Up Next, Loop', false, true, true, true],
     ['Present from iPad and iPhone to a TV (AirPlay)', false, true, true, true],
+    ['Share Link: lyrics on everyone’s phone, no TV needed', false, true, true, true],
     ['CCLI Report', false, true, true, true],
   ]],
   ['Team', [

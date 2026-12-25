@@ -17,6 +17,8 @@ npm install
 1. In your Supabase project, go to **SQL Editor**
 2. Paste the entire contents of `supabase/schema.sql`
 3. Click **Run**
+4. Then run each file in `supabase/migrations/` in date order the same way (for example
+   `2026-12-25_set_share_links.sql`, which turns on **Present → Share Link**).
 
 ## 4. Get your API keys
 

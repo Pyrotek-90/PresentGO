@@ -21,6 +21,8 @@ const FAQ = [
     <>Open the set and tap <b>Present</b>. Your slides are already made from the import, so the program is ready to go. The controller shows the current slide and <b>Up Next</b>; tap a slide to show it, and use <b>Loop</b> for a welcome or offering loop. Presenting is part of the Solo and Pro plans.</>],
   ['Can I present from my iPad or iPhone to the TV?',
     <>Yes. In the StaffList app, open the set and tap <b>Present</b>, then open Control Center, tap <b>Screen Mirroring</b> and choose your Apple TV or AirPlay TV. The TV shows only the slide on screen while you keep the controller. Keep StaffList open in front while presenting. In Safari, mirroring shows your whole screen instead.</>],
+  ['There\'s no TV or Wi-Fi. Can people read the lyrics on their phones?',
+    <>Yes. Open the set, tap <b>Present</b> and choose <b>Share Link</b>. StaffList makes a link (and a QR code) to the set's songs, lyrics only. Text it to your team, post it in a group chat, or put the QR code up to scan. It opens in any phone's browser with no sign-in, shows each song in order, and picks up changes to the set within a couple of minutes. The link works only on the day of the set. Share Link is part of the Solo and Pro plans.</>],
   ['How do I invite my band and team?',
     <>On the <b>Team</b> page, tap <b>Add Member</b> and enter their name, email and positions. They get an email invitation to join your team. To schedule them, find <b>Serving</b> on the same page, pick a set, add each person with their position, and send. Each person gets a set request they can accept or decline, and you see who is waiting, accepted or declined. Team scheduling is part of Pro.</>],
   ['What do my musicians and singers see?',

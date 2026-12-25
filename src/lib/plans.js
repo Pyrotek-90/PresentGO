@@ -1,5 +1,5 @@
 // What each plan includes. Free: songs, charts, sets, the schedule calendar, Team Details.
-// Solo adds presenting and the CCLI Report. Pro adds AI tools, scheduling and the team;
+// Solo adds presenting, Share Link and the CCLI Report. Pro adds AI tools, scheduling and the team;
 // Ultimate adds workspaces.
 // The plan belongs to the team (churches.plan). Before the churches update, everything is open.
 
@@ -8,7 +8,7 @@ export const PLAN_LABEL = { free: 'Free', solo: 'Solo', pro: 'Pro', ultimate: 'U
 // Pro features (AI tools, scheduling, the team, calendar sync): Pro and Ultimate.
 export const isPaid = plan => plan === 'pro' || plan === 'ultimate'
 
-// Presenting and the CCLI Report: Solo and up.
+// Presenting, Share Link and the CCLI Report: Solo and up.
 export const canPresent = plan => plan === 'solo' || isPaid(plan)
 
 // Content Library storage per plan, in bytes.
@@ -36,6 +36,7 @@ export const PLAN_MATRIX = [
     ['Content Library', ['100 MB', '500 MB', '1 GB', '5 GB']],
   ] },
   { group: 'Presenting', rows: [
+    ['Share Link: lyrics on everyone’s phone, no TV needed', [false, true, true, true]],
     ['Controller, Up Next, Loop & TV output', [false, true, true, true]],
     ['CCLI Report', [false, true, true, true]],
     ['Song Library as a PDF songbook', [false, true, true, true]],

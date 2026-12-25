@@ -7,12 +7,12 @@ import TitleSlide from '../components/TitleSlide'
 import { buildPresentationSlides } from '../lib/lyricFormatter'
 import { groupFit } from '../lib/slideFit'
 import { useUpgrade } from '../contexts/UpgradeContext'
-import { RemoteQR, RemoteStatus, RemoteDialog, useDisplays, DisplayList, openScreens } from '../components/present/PresentSetup'
+import { RemoteQR, RemoteStatus, RemoteDialog, useDisplays, DisplayList, openScreens, ShareLinkPanel } from '../components/present/PresentSetup'
 import { hasNativeDisplay, displayStatus, onDisplayChange, showOnDisplay, hideDisplay } from '../lib/externalDisplay'
 import {
   ChevronLeft, ChevronRight, ChevronUp, XSquare, X, Tv, ArrowLeft,
   MonitorPlay, ArrowRight, Radio, Wifi, Airplay, Cable, QrCode, Maximize,
-  Music, Star, Megaphone, FolderOpen, Layers, LayoutGrid, AlignLeft, Repeat,
+  Music, Star, Megaphone, FolderOpen, Layers, LayoutGrid, AlignLeft, Repeat, Link2,
 } from 'lucide-react'
 
 // ─── Connect step — open presentation then AirPlay ───────────────────────────
@@ -60,7 +60,7 @@ const Choice = ({ icon: Icon, title, text, onClick }) => (
 
 
 function ConnectStep({ setId, setName, tv, remoteConnected, displays, onContinue, onMirror, onBack }) {
-  // How the screen is connected: null (asking), 'mirror' or 'wired'.
+  // How the set is shown: null (asking), 'share' (a link for phones), 'mirror' or 'wired'.
   const [mode, setMode] = useState(null)
   const device = tv.native ? (window.innerWidth >= 768 ? 'iPad' : 'iPhone') : 'computer'
 
@@ -87,15 +87,30 @@ function ConnectStep({ setId, setName, tv, remoteConnected, displays, onContinue
           {!mode && <>
             <div className="text-center space-y-2">
               <div className="w-14 h-14 rounded-2xl bg-accent/20 flex items-center justify-center mx-auto"><Tv size={26} className="text-accent-light" /></div>
-              <h2 className="text-xl font-semibold">How is the screen connected?</h2>
+              <h2 className="text-xl font-semibold">How will people see the lyrics?</h2>
               <p className="text-muted text-sm">Your program is ready.</p>
             </div>
+            <Choice icon={Link2} title="Share Link" onClick={() => setMode('share')}
+              text="No TV or Wi-Fi? Share a link and everyone follows the songs' lyrics on their own phone. It works for today only." />
             <Choice icon={Airplay} title="Screen Mirroring (AirPlay)" onClick={() => setMode('mirror')}
               text={`This ${device} shows the slides full screen and is mirrored to the TV. Your phone is the remote: the program, song structure, Next and Back.`} />
             <Choice icon={Cable} title="Wired (HDMI / USB-C)" onClick={() => setMode('wired')}
               text={tv.native ? `The TV shows only the slide; this ${device} keeps the controller.`
                 : 'Choose which connected display is the Audience screen and which is the Stage screen. This screen keeps the controller.'} />
             <button onClick={() => onContinue([])} className="w-full text-sm text-accent-light hover:underline">No screen yet? Open the controller to rehearse</button>
+          </>}
+
+          {mode === 'share' && <>
+            <div className="text-center space-y-1">
+              <h2 className="text-xl font-semibold">Share Link</h2>
+              <p className="text-muted text-sm">Send this link to your team or the room — they'll see each song's lyrics on their phone.</p>
+            </div>
+            <div className="card"><ShareLinkPanel setId={setId} /></div>
+            <ul className="space-y-2">
+              <Bullet>Text it, post it in your group chat, or put the QR code on a screen or sheet of paper to scan.</Bullet>
+              <Bullet>Changes to the set today show up on their phones within a couple of minutes.</Bullet>
+              <Bullet>The link stops working after the day of the set.</Bullet>
+            </ul>
           </>}
 
           {mode === 'mirror' && <>

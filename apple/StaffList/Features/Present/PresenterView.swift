@@ -638,6 +638,7 @@ private struct ConnectStep: View {
             ScrollView {
                 VStack(spacing: 20) {
                     switch mode {
+                    case "share"?: shareSteps
                     case "mirror"?: mirrorSteps
                     case "wired"?: wiredSteps
                     default: chooser
@@ -658,8 +659,12 @@ private struct ConnectStep: View {
 
     private var chooser: some View {
         VStack(spacing: 16) {
-            intro(icon: "tv", "How is the screen connected?",
+            intro(icon: "tv", "How will people see the lyrics?",
                   "Your program is ready (\(slideCount) slides).")
+            choice(icon: "link", title: "Share Link",
+                   text: "No TV or Wi-Fi? Share a link and everyone follows the songs' lyrics on their own phone. It works for today only.") {
+                withAnimation(.snappy) { mode = "share" }
+            }
             choice(icon: "airplayvideo", title: "Screen Mirroring (AirPlay)",
                    text: "This \(thisDevice) shows the slides full screen and is mirrored to the TV. Your phone is the remote: the program, song structure, Next and Back.") {
                 withAnimation(.snappy) { mode = "mirror" }
@@ -708,6 +713,22 @@ private struct ConnectStep: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+
+    // MARK: 2. Share Link: a link for phones, no TV
+
+    @ViewBuilder private var shareSteps: some View {
+        intro(icon: "link", "Share Link", "Send this link to your team or the room — they'll see each song's lyrics on their phone.")
+        ShareLinkCard(setID: setID)
+            .padding(16)
+            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.border))
+        VStack(alignment: .leading, spacing: 8) {
+            bullet("Text it, post it in your group chat, or put the QR code up to scan.")
+            bullet("Changes to the set today show up on their phones within a couple of minutes.")
+            bullet("The link stops working after the day of the set.")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     // MARK: 2a. Mirroring: pair the phone, then show the slide

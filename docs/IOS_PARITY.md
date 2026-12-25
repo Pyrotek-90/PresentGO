@@ -17,6 +17,8 @@ something you can install on the iPad and use. ✅ = in the app now.
 - ✅ TV (AirPlay Screen Mirroring or HDMI) shows only the slide (external-display scene); mirrors
   when nothing is presenting
 - ✅ Live sync with the web Controller / Present screen (Supabase Realtime, same messages)
+- ✅ Share Link (Dec 25, 2026): Present → Share Link makes a random link for the day of the set to a
+  public lyrics-only Song Viewer (`/l/<token>`, `create_set_share` / `shared_set`). Solo and up.
 - ✅ Charts: the set's chord charts in order and key, page turns by swipe or pedal
 - ✅ Offline: library, sets and the next 4 upcoming sets' slides and charts saved on the device
 - API: `sets/slides` builds a set's slides on the server (same builder as the web)

@@ -24,6 +24,7 @@ struct PlanMatrixView: View {
             ("Content Library", [.text("100 MB"), .text("500 MB"), .text("1 GB"), .text("5 GB")]),
         ]),
         ("Presenting", [
+            ("Share Link (lyrics on phones)", [n, y, y, y]),
             ("Controller, Up Next, Loop & TV", [n, y, y, y]),
             ("CCLI Report", [n, y, y, y]),
             ("PDF songbook export", [n, y, y, y]),
