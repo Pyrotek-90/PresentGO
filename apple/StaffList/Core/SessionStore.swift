@@ -179,7 +179,9 @@ final class SessionStore {
     func signUp(email: String, password: String) async -> Bool {
         errorMessage = nil
         do {
+            // The Terms version they agreed to goes with the account (Terms.swift saves it once signed in).
             let r = try await supabase.auth.signUp(email: email.trimmingCharacters(in: .whitespaces), password: password,
+                                                   data: ["terms_version": .string(Terms.version)],
                                                    redirectTo: URL(string: "https://stafflist.app"))
             return r.session == nil
         } catch {

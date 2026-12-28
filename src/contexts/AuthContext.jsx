@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { TERMS_VERSION } from '../lib/terms'
 import { isOfflineEnabled, clearOfflineData } from '../lib/offline'
 
 const USER_KEY = 'presentgo.cachedUser'
@@ -42,8 +43,9 @@ export function AuthProvider({ children }) {
     return () => subscription.unsubscribe()
   }, [])
 
+  // The Terms version they agreed to goes with the account (saved to terms_acceptances once signed in).
   const signUp = (email, password) =>
-    supabase.auth.signUp({ email, password })
+    supabase.auth.signUp({ email, password, options: { data: { terms_version: TERMS_VERSION } } })
 
   const signIn = (email, password) =>
     supabase.auth.signInWithPassword({ email, password })

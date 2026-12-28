@@ -4,6 +4,7 @@ import { useChurch } from '../contexts/ChurchContext'
 import ChurchSetup from './ChurchSetup'
 import Landing from '../pages/Landing'
 import { isNativeApp } from '../lib/native'
+import TermsPrompt, { useTermsAgreed } from './TermsPrompt'
 
 const Spinner = () => (
   <div className="flex h-full items-center justify-center">
@@ -15,6 +16,7 @@ export default function ProtectedRoute() {
   const { user, loading } = useAuth()
   const church = useChurch()
   const { pathname } = useLocation()
+  const [terms, termsDone] = useTermsAgreed()
 
   if (loading) return <Spinner />
   // Signed out: on the web, the site's front door is the landing page (its Log in button opens
@@ -29,6 +31,9 @@ export default function ProtectedRoute() {
     try { sessionStorage.removeItem('afterAuth') } catch { /* ignore */ }
     return <Navigate to={after} replace />
   }
+  // Everyone agrees to the current Terms of Use once before going on.
+  if (terms === 'checking') return <Spinner />
+  if (terms === 'needed') return <TermsPrompt onAgreed={termsDone} />
   if (church.loading) return <Spinner />
   // Signed in but not part of any church yet: start one, or wait to be added to a team.
   if (!church.legacy && !church.churches.length) return <ChurchSetup />

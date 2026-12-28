@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { LegalLinks } from './Legal'
+import { Link } from 'react-router-dom'
+import { markAgreedPending } from '../lib/terms'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import Wordmark from '../components/Wordmark'
@@ -31,6 +33,9 @@ export default function Auth() {
   const [loading, setLoading] = useState(false)
   const [oauthLoading, setOauthLoading] = useState(null)
   const [confirmed, setConfirmed] = useState(false)
+  // Create Account needs the Terms of Use checkbox ticked (for email, Google and Apple alike).
+  const [agreed, setAgreed] = useState(false)
+  const needsAgree = tab === 'register' && !agreed
 
   const handle = async (e) => {
     e.preventDefault()
@@ -42,6 +47,8 @@ export default function Auth() {
       if (error) { setError(error.message); setLoading(false); return }
       navigate('/')
     } else {
+      if (!agreed) { setError('Please agree to the Terms of Use and Privacy Policy.'); setLoading(false); return }
+      markAgreedPending()
       const { error } = await signUp(email, password)
       setLoading(false)
       if (error) { setError(error.message); return }
@@ -51,6 +58,10 @@ export default function Auth() {
 
   const handleOAuth = async (provider) => {
     setError(null)
+    if (tab === 'register') {
+      if (!agreed) { setError('Please agree to the Terms of Use and Privacy Policy.'); return }
+      markAgreedPending()
+    }
     setOauthLoading(provider)
     const fn = provider === 'google' ? signInWithGoogle : signInWithApple
     const { error } = await fn()
@@ -83,12 +94,22 @@ export default function Auth() {
             ))}
           </div>
 
+          {tab === 'register' && !confirmed && (
+            <label className="flex items-start gap-2.5 rounded-lg border border-border bg-surface px-3 py-2.5 cursor-pointer">
+              <input type="checkbox" checked={agreed} onChange={e => { setAgreed(e.target.checked); setError(null) }}
+                className="mt-0.5 w-4 h-4 accent-accent shrink-0" aria-describedby="terms-note" />
+              <span id="terms-note" className="text-xs leading-relaxed text-muted">
+                I agree to the <Link to="/terms" target="_blank" className="text-accent-light underline">Terms of Use</Link> and <Link to="/privacy" target="_blank" className="text-accent-light underline">Privacy Policy</Link>, including that my church or team is responsible for its song licenses (such as CCLI) and for reporting song use.
+              </span>
+            </label>
+          )}
+
           {/* OAuth buttons */}
           {deleted && <p className="rounded-lg border border-border bg-surface px-3 py-2 text-sm text-muted">Your StaffList account has been deleted.</p>}
           <div className="space-y-2">
             <button
               onClick={() => handleOAuth('google')}
-              disabled={!!oauthLoading}
+              disabled={!!oauthLoading || needsAgree}
               className="w-full flex items-center justify-center gap-3 bg-white hover:bg-gray-100 text-gray-800 font-medium py-2.5 px-4 rounded-lg transition-colors disabled:opacity-50"
             >
               <GoogleIcon />
@@ -96,7 +117,7 @@ export default function Auth() {
             </button>
             <button
               onClick={() => handleOAuth('apple')}
-              disabled={!!oauthLoading}
+              disabled={!!oauthLoading || needsAgree}
               className="w-full flex items-center justify-center gap-3 bg-[#1a1a1a] hover:bg-[#2a2a2a] text-white font-medium py-2.5 px-4 rounded-lg border border-border transition-colors disabled:opacity-50"
             >
               <AppleIcon />
@@ -143,7 +164,7 @@ export default function Auth() {
                 />
               </div>
               {error && <p className="text-red-400 text-sm">{error}</p>}
-              <button type="submit" disabled={loading} className="btn-primary w-full">
+              <button type="submit" disabled={loading || needsAgree} className="btn-primary w-full disabled:opacity-50">
                 {loading ? 'Please wait…' : tab === 'login' ? 'Sign In' : 'Create Account'}
               </button>
             </form>
@@ -153,7 +174,7 @@ export default function Auth() {
         <div className="space-y-2">
           <p className="text-center text-xs text-muted">
             {tab === 'login' ? 'StaffList · Chord Charts, Set Lists & Presentation'
-              : 'By creating an account, you agree to the Terms of Use and Privacy Policy.'}
+              : 'Tick the box above to agree before creating your account.'}
           </p>
           <LegalLinks />
         </div>

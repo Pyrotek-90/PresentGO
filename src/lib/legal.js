@@ -2,7 +2,7 @@
 export const LEGAL = {
   operator: 'StaffList',                       // who runs the service (a company name, once there is one)
   contactEmail: 'contact@stafflist.app',      // where privacy and account requests go
-  effective: 'October 22, 2026',
+  effective: 'December 27, 2026',   // with TERMS_VERSION in src/lib/terms.js
   state: 'Illinois',                           // governing law
   site: 'https://stafflist.app',
 }

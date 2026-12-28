@@ -15,6 +15,7 @@ const PRIVACY = [
     <p><b>Information about team members.</b> Team leaders can add people to their team roster with a name, email address, phone number and positions, and schedule them on sets. If someone added you, we keep what they entered, plus your answers to invitations (joined, accepted or declined) and your team color.</p>
     <p><b>Song usage.</b> Which songs were used in which sets, so a team can prepare its CCLI report.</p>
     <p><b>On your device.</b> Settings such as the theme, your CCLI license number and an offline copy of your sets and songs are saved in your browser or the app on your device.</p>
+    <p><b>Your agreement to the Terms.</b> When you agree to the Terms of Use, we keep a record of which version you agreed to and when.</p>
     <p><b>Technical information.</b> Our hosting and database providers keep standard logs (such as IP address, browser type and the time of a request) to run, secure and fix the service.</p>
     <p>We do not use advertising, ad trackers or third-party analytics, and we do not sell or share your personal information for advertising.</p>
   </>],
@@ -77,10 +78,19 @@ const TERMS = [
   ['Teams', <>
     <p>The person who creates a team is its Admin. Admins and Leaders decide who joins, what roles they have and who is scheduled, and are responsible for the information they enter about other people, including having permission to add their contact details and to email them. Content in a team (its songs, sets and files) belongs to the team, and its Admins control it.</p>
   </>],
-  ['Your content and copyright', <>
-    <p>You keep ownership of everything you add to StaffList. You give us permission to store, copy, display and send that content only as needed to run StaffList for you and your team, for example to show a chart to a scheduled musician or put lyrics on a screen.</p>
-    <p>Many worship songs are copyrighted. You are responsible for having the rights or licenses (such as a CCLI license) needed to copy, display, project, stream or translate the songs and files you add, and for reporting your usage to your licensing organization. StaffList's CCLI Report helps with that report but does not replace your license.</p>
+  ['Your content', <>
+    <p>You keep ownership of everything you add to StaffList. You give us permission to store, copy, display and send that content only as needed to run StaffList for you and your team, for example to show a chart to a scheduled musician, put lyrics on a screen, or show a set's lyrics at a Share Link you create.</p>
     <p>If you believe something in StaffList infringes your copyright, email {mail} with the work, where it appears and your contact details, and we will respond promptly.</p>
+  </>],
+  ['Song licenses and CCLI reporting', <>
+    <p>Many worship songs, hymn arrangements and translations are protected by copyright. StaffList is a tool for storing and showing the songs you add; it does not license any song to you, and using StaffList does not give you the right to copy, display, project, print, share, stream or translate a song.</p>
+    <p>You (and the church or organization you use StaffList for) are responsible for:</p>
+    <ul className="list-disc pl-5 space-y-1">
+      <li>holding the licenses you need for how you use each song, such as a CCLI Church Copyright License (and, where it applies, a streaming or rehearsal license), or using only songs that are in the public domain or that you have permission to use;</li>
+      <li>showing the copyright information your license requires with the lyrics and charts you display or share;</li>
+      <li>reporting your song use to your licensing organization (such as CCLI) as your license requires.</li>
+    </ul>
+    <p>StaffList's CCLI Report lists the songs used in your sets with their CCLI numbers to help you report, but StaffList does not send reports for you, and we can't promise it is complete; check it before you submit it. Share Link shows lyrics to anyone who has the link on the day of the set; make sure your license covers showing lyrics that way, and share the link only with the people taking part.</p>
   </>],
   ['Acceptable use', <>
     <p>Please don't use StaffList to break the law, infringe others' rights, send spam or unwanted messages, upload harmful code, try to get into accounts or data that aren't yours, overload or disrupt the service, or copy or resell the service itself. We may remove content or suspend accounts that do.</p>
@@ -89,7 +99,7 @@ const TERMS = [
     <p>Smart Cleanup, Translate, song details lookup and Worship Leader Notes use artificial intelligence. Results can be wrong or incomplete: please review keys, tempos, translations and notes before relying on them, especially before a service.</p>
   </>],
   ['Plans, payments and cancelling', <>
-    <p>StaffList has a free plan and paid plans (Pro and Ultimate) with more features and storage, as described in Settings. Paid plans are billed in advance, monthly or yearly, and renew automatically until cancelled. Prices may change, with notice before your next renewal.</p>
+    <p>StaffList has a free plan and paid plans (Solo, Pro and Ultimate) with more features and storage, as described in Settings. Paid plans are billed in advance, monthly or yearly, and renew automatically until cancelled. Prices may change, with notice before your next renewal.</p>
     <p>If you subscribe through the App Store, Apple handles payment, renewal, cancellation and refunds under its terms; manage it in your Apple account settings. If you subscribe on the web, you can cancel any time in Settings, and your plan stays active until the end of the period you paid for. Except where the law requires, payments are not refundable.</p>
     <p>If a team's paid plan ends, its content is kept, but paid features (such as presenting, scheduling and adding team members) stop working, and storage above the free limit becomes read-only until the team upgrades again or makes room.</p>
   </>],

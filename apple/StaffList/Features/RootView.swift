@@ -12,7 +12,7 @@ struct RootView: View {
         case .signedOut:
             SignInView()
         case .signedIn:
-            MainTabView()
+            TermsGate { MainTabView() }
         }
     }
 }

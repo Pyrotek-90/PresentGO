@@ -10,6 +10,9 @@ struct SignInView: View {
     @State private var password = ""
     @State private var working = false
     @State private var confirmSent = false
+    /// Create Account needs the Terms of Use checkbox ticked (for email, Google and Apple alike).
+    @State private var agreed = false
+    private var needsAgree: Bool { tab == .register && !agreed }
     @FocusState private var focus: Field?
 
     private enum Field { case email, password }
@@ -31,7 +34,7 @@ struct SignInView: View {
 
                 VStack(spacing: 8) {
                     Text(tab == .signIn ? "StaffList · Chord Charts, Set Lists & Presentation"
-                                        : "By creating an account, you agree to the Terms of Use and Privacy Policy.")
+                                        : "Tick the box above to agree before creating your account.")
                         .multilineTextAlignment(.center)
                     HStack(spacing: 16) {
                         Link("Privacy Policy", destination: URL(string: "https://stafflist.app/privacy")!)
@@ -57,7 +60,13 @@ struct SignInView: View {
         VStack(spacing: 18) {
             tabs
 
+            if tab == .register && !confirmSent {
+                TermsCheckbox(agreed: $agreed, text: "I agree to the [Terms of Use](https://stafflist.app/terms) and [Privacy Policy](https://stafflist.app/privacy), including that my church or team is responsible for its song licenses (such as CCLI) and for reporting song use.")
+                    .tint(Theme.accentLight)
+            }
+
             Button {
+                if tab == .register { Terms.markPending() }
                 Task { await session.signInWithGoogle() }
             } label: {
                 HStack(spacing: 10) {
@@ -69,8 +78,11 @@ struct SignInView: View {
                 .background(.white, in: RoundedRectangle(cornerRadius: 8))
             }
             .buttonStyle(.plain)
+            .disabled(needsAgree)
+            .opacity(needsAgree ? 0.45 : 1)
 
             SignInWithAppleButton(.continue) { request in
+                if tab == .register { Terms.markPending() }
                 session.prepareAppleRequest(request)
             } onCompletion: { result in
                 Task { await session.completeApple(result) }
@@ -79,6 +91,8 @@ struct SignInView: View {
             .frame(height: 44)
             .clipShape(RoundedRectangle(cornerRadius: 8))
             .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.border))
+            .disabled(needsAgree)
+            .opacity(needsAgree ? 0.45 : 1)
 
             HStack(spacing: 12) {
                 Rectangle().fill(Theme.border).frame(height: 1)
@@ -125,8 +139,8 @@ struct SignInView: View {
                             .background(Theme.accent, in: RoundedRectangle(cornerRadius: 8))
                     }
                     .buttonStyle(.plain)
-                    .disabled(working || email.isEmpty || password.count < 6)
-                    .opacity(working || email.isEmpty || password.count < 6 ? 0.6 : 1)
+                    .disabled(working || email.isEmpty || password.count < 6 || needsAgree)
+                    .opacity(working || email.isEmpty || password.count < 6 || needsAgree ? 0.6 : 1)
                 }
             }
         }
@@ -170,12 +184,13 @@ struct SignInView: View {
     }
 
     private func submit() {
-        guard !email.isEmpty, password.count >= 6, !working else { return }
+        guard !email.isEmpty, password.count >= 6, !working, !needsAgree else { return }
         working = true
         Task {
             if tab == .signIn {
                 await session.signIn(email: email, password: password)
             } else {
+                Terms.markPending()
                 confirmSent = await session.signUp(email: email, password: password)
             }
             working = false
