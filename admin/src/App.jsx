@@ -1,21 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   LayoutDashboard, Gauge, BookOpen, FlaskConical, Mail, Lightbulb, Activity, Users, TrendingUp,
-  ScrollText, Home, LogOut, Loader2, ShieldCheck, ShieldAlert,
+  ScrollText, Home, LogOut, Loader2, ShieldCheck, ShieldAlert, BarChart3,
 } from 'lucide-react'
 import { supa, api } from './ops'
 import Overview from './pages/Overview'
 import AuditLog from './pages/AuditLog'
 import Placeholder from './pages/Placeholder'
+import Dashboard from './pages/Dashboard'
+import Reports from './pages/Reports'
+import People from './pages/People'
+import Status from './pages/Status'
 
 const IDLE_MINUTES = 30
 
 // The nine pages of the plan, plus Overview and the audit log. Phase = when each is built.
 export const PAGES = [
   { id: 'overview', label: 'Overview', icon: Home },
-  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, phase: 1, about: 'People and teams by plan (Free, Solo, Pro, Ultimate); sign-ups, upgrades and cancellations per day, month, quarter and year.' },
-  { id: 'people', label: 'People', icon: Users, phase: 1, about: 'Find anyone by email or name: teams, plan, songs, sets, storage, devices, last seen. Plan changes, refunds and cancellations come with payments in phase 2.' },
-  { id: 'status', label: 'Status', icon: Activity, phase: 1, about: 'Website, database, email, AI and file storage, checked every 5 minutes, with history and email alerts when one goes down.' },
+  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, about: 'People and teams by plan (Free, Solo, Pro, Ultimate); sign-ups, upgrades and cancellations per day, month, quarter and year.' },
+  { id: 'reports', label: 'Reports', icon: BarChart3, about: 'First-week progress, retention, at-risk teams, upgrade candidates, weekly activity, imports, Terms agreement and email delivery.' },
+  { id: 'people', label: 'People', icon: Users, about: 'Find anyone by email or name: teams, plan, songs, sets, storage, devices, last seen. Plan changes, refunds and cancellations come with payments in phase 2.' },
+  { id: 'status', label: 'Status', icon: Activity, about: 'Website, database, email, AI and file storage, checked every 5 minutes, with history and email alerts when one goes down.' },
   { id: 'limits', label: 'Limits', icon: Gauge, phase: 2, about: "Each service's use against its plan limit: Supabase, Resend, Anthropic AI, YouTube, Google sign-in. Warnings at 80% and 95%." },
   { id: 'trends', label: 'Trends', icon: TrendingUp, phase: 2, about: 'By plan: songs, sets, storage, and each AI feature for Pro and Ultimate.' },
   { id: 'tests', label: 'Tests', icon: FlaskConical, phase: 2, about: 'Run the test suites and see pass or fail, with history.' },
@@ -121,6 +126,10 @@ export default function App() {
       <main className="main">
         {current.id === 'overview' && <Overview me={me} />}
         {current.id === 'audit' && <AuditLog />}
+        {current.id === 'dashboard' && <Dashboard />}
+        {current.id === 'reports' && <Reports />}
+        {current.id === 'people' && <People />}
+        {current.id === 'status' && <Status />}
         {current.phase && <Placeholder page={current} />}
       </main>
     </div>

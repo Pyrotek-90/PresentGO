@@ -1,0 +1,111 @@
+import { useEffect, useState } from 'react'
+import { api } from '../ops'
+import { Bars, Loading, PLAN_LABEL, num, bytes, pct, ago } from '../ui'
+
+export default function Reports() {
+  const [r, setR] = useState(null)
+  const [err, setErr] = useState(null)
+  const [mail, setMail] = useState(null)
+  useEffect(() => {
+    api('reports').then(setR).catch(e => setErr(e.message))
+    api('email-delivery').then(setMail).catch(e => setMail({ unavailable: e.message }))
+  }, [])
+  if (err) return <div className="page"><h1>Reports</h1><p className="note error">{err}</p></div>
+  if (!r) return <div className="page"><h1>Reports</h1><Loading /></div>
+
+  const f = r.funnel
+  const steps = [
+    ['Signed up', f.signed_up], ['In a team', f.in_a_team], ['Added a song', f.a_song],
+    ['Planned a set', f.a_set], ['A set with songs', f.a_set_with_songs], ['Shared a link', f.shared],
+  ]
+  return (
+    <div className="page">
+      <h1>Reports</h1>
+      <p className="muted">Counts and dates only, never the words of anyone's songs, sets or messages.</p>
+      <nav className="toc">
+        {['First-week progress', 'Retention', 'At-risk teams', 'Upgrade candidates', 'Weekly activity', 'Imports', 'Terms agreement', 'Email delivery'].map(t =>
+          <a key={t} href={`#reports`} onClick={e => { e.preventDefault(); document.getElementById(t)?.scrollIntoView({ behavior: 'smooth' }) }}>{t}</a>)}
+      </nav>
+
+      <section className="card" id="First-week progress">
+        <h2>First-week progress</h2>
+        <p className="muted small">People who signed up in the last 90 days, and how far their team got.</p>
+        <div className="funnel">
+          {steps.map(([label, n], i) => (
+            <div key={label} className="step">
+              <div className="bar" style={{ width: `${Math.max(2, (n / Math.max(1, steps[0][1])) * 100)}%` }} />
+              <span>{label}</span><b>{num(n)}</b>
+              <em>{i ? `${pct(n, steps[i - 1][1])} of the step before` : ''}</em>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="card flush" id="Retention">
+        <h2 className="pad">Retention by month joined</h2>
+        <table><thead><tr><th>Month</th><th className="r">New teams</th><th className="r">Active after 4 weeks</th><th className="r">After 8 weeks</th><th className="r">After 12 weeks</th></tr></thead>
+          <tbody>{r.retention.length === 0 && <tr><td colSpan={5} className="muted">No teams in the last 12 months.</td></tr>}
+            {r.retention.map(m => (
+              <tr key={m.month}><td>{new Date(m.month + '-15').toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</td><td className="r">{num(m.teams)}</td>
+                {[m.week4, m.week8, m.week12].map((v, i) => <td key={i} className="r">{v == null ? <span className="muted">not yet</span> : `${num(v)} (${pct(v, m.teams)})`}</td>)}
+              </tr>))}</tbody>
+        </table>
+        <p className="muted small pad">Active = made a set, or had one on the calendar, at least that many weeks after the team was made.</p>
+      </section>
+
+      <section className="card flush" id="At-risk teams">
+        <h2 className="pad">At-risk teams</h2>
+        <table><thead><tr><th>Team</th><th>Plan</th><th>Last set</th><th>Why</th></tr></thead>
+          <tbody>{r.at_risk.length === 0 && <tr><td colSpan={4} className="muted">No paying team is at risk.</td></tr>}
+            {r.at_risk.map(t => <tr key={t.id}><td>{t.name}</td><td>{PLAN_LABEL[t.plan] || t.plan}</td><td>{ago(t.last_set)}</td><td>{t.reasons.join(', ')}</td></tr>)}</tbody>
+        </table>
+      </section>
+
+      <section className="card flush" id="Upgrade candidates">
+        <h2 className="pad">Upgrade candidates</h2>
+        <table><thead><tr><th>Team</th><th className="r">Storage</th><th className="r">People</th><th className="r">Sets, 30 days</th><th>Why</th></tr></thead>
+          <tbody>{r.upgrade_candidates.length === 0 && <tr><td colSpan={5} className="muted">No Free team is near a limit yet.</td></tr>}
+            {r.upgrade_candidates.map(t => <tr key={t.id}><td>{t.name}</td><td className="r">{bytes(t.storage_bytes)}</td><td className="r">{t.members}</td><td className="r">{t.sets_30d}</td><td>{t.reasons.join(', ')}</td></tr>)}</tbody>
+        </table>
+      </section>
+
+      <section className="card" id="Weekly activity">
+        <h2>Weekly activity</h2>
+        <p className="muted small">Teams that made a set each week (Monday to Sunday), last 12 weeks.</p>
+        <Bars items={r.weekly.map(w => ({ label: new Date(w.week + 'T12:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' }), value: w.teams_planning }))} height={130} />
+        <table><thead><tr><th>Week of</th><th className="r">Teams planning</th><th className="r">Sets made</th><th className="r">Sets held</th><th className="r">Share Links</th></tr></thead>
+          <tbody>{[...r.weekly].reverse().map(w => <tr key={w.week}><td>{new Date(w.week + 'T12:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</td><td className="r">{w.teams_planning}</td><td className="r">{w.sets_made}</td><td className="r">{w.sets_held}</td><td className="r">{w.share_links}</td></tr>)}</tbody>
+        </table>
+      </section>
+
+      <section className="card flush" id="Imports">
+        <h2 className="pad">Imports</h2>
+        <table><thead><tr><th>Where songs came from</th><th className="r">Songs</th><th className="r">Waiting for review</th></tr></thead>
+          <tbody>{r.imports.map(i => <tr key={i.source}><td>{i.source}</td><td className="r">{num(i.songs)}</td><td className="r">{num(i.in_review)}</td></tr>)}</tbody>
+        </table>
+      </section>
+
+      <section className="card" id="Terms agreement">
+        <h2>Terms agreement</h2>
+        <p>{num(r.terms.agreed_current)} of {num(r.terms.accounts)} accounts ({pct(r.terms.agreed_current, r.terms.accounts)}) have agreed to the current Terms of Use (December 27, 2026). The rest see the agreement the next time they open StaffList.</p>
+      </section>
+
+      <section className="card flush" id="Email delivery">
+        <h2 className="pad">Email delivery</h2>
+        {!mail && <div className="pad"><Loading /></div>}
+        {mail?.unavailable && <p className="muted pad">{mail.unavailable}</p>}
+        {mail?.emails && (() => {
+          const counts = mail.emails.reduce((m, e) => ({ ...m, [e.status]: (m[e.status] || 0) + 1 }), {})
+          const bad = (counts.bounced || 0) + (counts.complained || 0)
+          return <>
+            <p className="pad">Last {mail.emails.length} emails: {Object.entries(counts).map(([k, v]) => `${v} ${k}`).join(', ')}.
+              {bad ? ` ${bad} bounced or were marked as spam (${pct(bad, mail.emails.length)}). Email providers block senders whose bounces and spam reports keep rising, so look into these.` : ' None bounced or were marked as spam.'}</p>
+            <table><thead><tr><th>Sent</th><th>Subject</th><th className="r">To</th><th>Result</th></tr></thead>
+              <tbody>{mail.emails.slice(0, 25).map((e, i) => <tr key={i}><td className="nowrap">{new Date(e.at).toLocaleString()}</td><td>{e.subject}</td><td className="r">{e.to}</td><td>{e.status}</td></tr>)}</tbody>
+            </table>
+          </>
+        })()}
+      </section>
+    </div>
+  )
+}
