@@ -1,0 +1,156 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  LayoutDashboard, Gauge, BookOpen, FlaskConical, Mail, Lightbulb, Activity, Users, TrendingUp,
+  ScrollText, Home, LogOut, Loader2, ShieldCheck, ShieldAlert,
+} from 'lucide-react'
+import { supa, api } from './ops'
+import Overview from './pages/Overview'
+import AuditLog from './pages/AuditLog'
+import Placeholder from './pages/Placeholder'
+
+const IDLE_MINUTES = 30
+
+// The nine pages of the plan, plus Overview and the audit log. Phase = when each is built.
+export const PAGES = [
+  { id: 'overview', label: 'Overview', icon: Home },
+  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, phase: 1, about: 'People and teams by plan (Free, Solo, Pro, Ultimate); sign-ups, upgrades and cancellations per day, month, quarter and year.' },
+  { id: 'people', label: 'People', icon: Users, phase: 1, about: 'Find anyone by email or name: teams, plan, songs, sets, storage, devices, last seen. Plan changes, refunds and cancellations come with payments in phase 2.' },
+  { id: 'status', label: 'Status', icon: Activity, phase: 1, about: 'Website, database, email, AI and file storage, checked every 5 minutes, with history and email alerts when one goes down.' },
+  { id: 'limits', label: 'Limits', icon: Gauge, phase: 2, about: "Each service's use against its plan limit: Supabase, Resend, Anthropic AI, YouTube, Google sign-in. Warnings at 80% and 95%." },
+  { id: 'trends', label: 'Trends', icon: TrendingUp, phase: 2, about: 'By plan: songs, sets, storage, and each AI feature for Pro and Ultimate.' },
+  { id: 'tests', label: 'Tests', icon: FlaskConical, phase: 2, about: 'Run the test suites and see pass or fail, with history.' },
+  { id: 'knowledge', label: 'Knowledge base', icon: BookOpen, phase: 2, about: 'Use-case articles, shared with the Support page and the email agent.' },
+  { id: 'email', label: 'Email agent', icon: Mail, phase: 3, about: 'Support emails with drafted replies; you edit, approve and send.' },
+  { id: 'features', label: 'Feature agent', icon: Lightbulb, phase: 3, about: 'Feature requests grouped, with proposed solutions and pull requests for your review.' },
+  { id: 'audit', label: 'Audit log', icon: ScrollText },
+]
+
+export default function App() {
+  const [state, setState] = useState('loading')     // loading | signed_out | checking | denied | ready | error
+  const [me, setMe] = useState(null)
+  const [msg, setMsg] = useState(null)
+  const [page, setPage] = useState(() => (location.hash.slice(1) || 'overview'))
+
+  const check = useCallback(async () => {
+    setState('checking')
+    try {
+      const fresh = sessionStorage.getItem('ops.logged') !== '1'
+      const info = await api('session', { method: 'POST', body: { fresh } })
+      sessionStorage.setItem('ops.logged', '1')
+      setMe(info); setState('ready')
+    } catch (e) {
+      if (e.status === 401 || e.status === 403) {
+        setMsg(e.message); setState('denied')
+        const sb = await supa(); await sb.auth.signOut()
+        sessionStorage.removeItem('ops.logged')
+      } else { setMsg(e.message); setState('error') }
+    }
+  }, [])
+
+  useEffect(() => {
+    let sub
+    ;(async () => {
+      try {
+        const sb = await supa()
+        const { data } = await sb.auth.getSession()
+        if (data.session) check(); else setState('signed_out')
+        sub = sb.auth.onAuthStateChange((event, session) => {
+          if (event === 'SIGNED_IN' && session) check()
+          if (event === 'SIGNED_OUT') { setMe(null); setState(s => (s === 'denied' ? s : 'signed_out')) }
+        }).data.subscription
+      } catch (e) { setMsg(e.message); setState('error') }
+    })()
+    return () => sub?.unsubscribe()
+  }, [check])
+
+  useEffect(() => {
+    const onHash = () => setPage(location.hash.slice(1) || 'overview')
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
+
+  const signOut = useCallback(async (reason = 'button') => {
+    try { await api('sign-out', { method: 'POST', body: { reason } }) } catch { /* still sign out */ }
+    const sb = await supa(); await sb.auth.signOut()
+    sessionStorage.removeItem('ops.logged')
+    if (reason === 'idle') setMsg(`Signed out after ${IDLE_MINUTES} minutes without activity.`)
+    if (reason === 'expired') setMsg('Your 12-hour session ended. Sign in again.')
+    setMe(null); setState('signed_out')
+  }, [])
+
+  // Sign out after 30 minutes idle, and when the 12-hour session ends.
+  const last = useRef(Date.now())
+  useEffect(() => {
+    if (state !== 'ready') return
+    const bump = () => { last.current = Date.now() }
+    const events = ['mousemove', 'keydown', 'pointerdown', 'scroll', 'touchstart']
+    events.forEach(ev => window.addEventListener(ev, bump, { passive: true }))
+    const t = setInterval(() => {
+      if (Date.now() - last.current > IDLE_MINUTES * 60000) signOut('idle')
+      else if (me?.expiresAt && Date.now() > Date.parse(me.expiresAt)) signOut('expired')
+    }, 30000)
+    return () => { events.forEach(ev => window.removeEventListener(ev, bump)); clearInterval(t) }
+  }, [state, me, signOut])
+
+  if (state === 'loading' || state === 'checking') {
+    return <div className="center"><Loader2 className="spin" /><p className="muted">{state === 'checking' ? 'Checking your access…' : ''}</p></div>
+  }
+  if (state === 'signed_out' || state === 'denied' || state === 'error') {
+    return <SignIn message={msg} tone={state === 'signed_out' && !msg ? null : state === 'error' ? 'error' : 'warn'} />
+  }
+
+  const current = PAGES.find(p => p.id === page) || PAGES[0]
+  return (
+    <div className="shell">
+      <aside className="side">
+        <div className="brand">StaffList <span>Ops</span></div>
+        <nav>
+          {PAGES.map(p => (
+            <a key={p.id} href={`#${p.id}`} className={p.id === current.id ? 'on' : ''}>
+              <p.icon size={16} /> <span>{p.label}</span>
+              {p.phase && <em>P{p.phase}</em>}
+            </a>
+          ))}
+        </nav>
+        <div className="who">
+          <p title={me.email}>{me.email}</p>
+          <p className="muted small">{me.role === 'owner' ? 'Owner' : 'Support'} · until {new Date(me.expiresAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</p>
+          <button className="ghost" onClick={() => signOut('button')}><LogOut size={14} /> Sign out</button>
+        </div>
+      </aside>
+      <main className="main">
+        {current.id === 'overview' && <Overview me={me} />}
+        {current.id === 'audit' && <AuditLog />}
+        {current.phase && <Placeholder page={current} />}
+      </main>
+    </div>
+  )
+}
+
+function SignIn({ message, tone }) {
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState(null)
+  const go = async () => {
+    setBusy(true); setErr(null)
+    try {
+      const sb = await supa()
+      const { error } = await sb.auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo: window.location.origin, queryParams: { hd: 'stafflist.app', prompt: 'select_account' } },
+      })
+      if (error) throw error
+    } catch (e) { setErr(e.message); setBusy(false) }
+  }
+  return (
+    <div className="center">
+      <div className="card signin">
+        <div className="brand big">StaffList <span>Ops</span></div>
+        <p className="muted">For StaffList staff only. Sign in with your stafflist.app Google account; Google will ask for the code sent to your phone.</p>
+        {message && <p className={`note ${tone}`}>{tone === 'error' ? <ShieldAlert size={15} /> : <ShieldCheck size={15} />} {message}</p>}
+        {err && <p className="note error"><ShieldAlert size={15} /> {err}</p>}
+        <button className="primary" onClick={go} disabled={busy}>{busy ? <Loader2 size={16} className="spin" /> : null} Continue with Google</button>
+        <p className="muted small">Every sign-in and action here is recorded in the audit log.</p>
+      </div>
+    </div>
+  )
+}
