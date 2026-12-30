@@ -15,6 +15,8 @@ const PRIVACY = [
     <p><b>Information about team members.</b> Team leaders can add people to their team roster with a name, email address, phone number and positions, and schedule them on sets. If someone added you, we keep what they entered, plus your answers to invitations (joined, accepted or declined) and your team color.</p>
     <p><b>Song usage.</b> Which songs were used in which sets, so a team can prepare its CCLI report.</p>
     <p><b>On your device.</b> Settings such as the theme, your CCLI license number and an offline copy of your sets and songs are saved in your browser or the app on your device.</p>
+    <p><b>Your plan and payments.</b> Your team's plan, billing period and subscription status. Payment details stay with Stripe (on the web) or Apple (in the app); we never see or store your full card number.</p>
+    <p><b>Support messages.</b> When you email us, we keep your message and our reply, and connect them to your account when they come from its email address, so we can help you.</p>
     <p><b>Your agreement to the Terms.</b> When you agree to the Terms of Use, we keep a record of which version you agreed to and when.</p>
     <p><b>Technical information.</b> Our hosting and database providers keep standard logs (such as IP address, browser type and the time of a request) to run, secure and fix the service.</p>
     <p>We do not use advertising, ad trackers or third-party analytics, and we do not sell or share your personal information for advertising.</p>
@@ -25,7 +27,10 @@ const PRIVACY = [
       <li>To send the emails you ask for: invitations to join a team, set requests, reminders and team messages.</li>
       <li>To provide calendar subscriptions of the sets you lead or serve on.</li>
       <li>To run the AI features you choose to use (see below).</li>
-      <li>To manage plans and subscriptions, keep the service secure, answer support requests and meet legal obligations.</li>
+      <li>To manage plans and subscriptions, including refunds and cancellations you ask for.</li>
+      <li>To answer support requests. AI may help us draft a reply (see Anthropic below), but a person reads and approves every reply before it is sent.</li>
+      <li>To understand how StaffList is used as a whole (for example how many teams use each plan or feature), from counts, not by reading your songs or sets.</li>
+      <li>To keep the service secure and working, and to meet legal obligations.</li>
     </ul>
   </>],
   ['Who can see your information', <>
@@ -35,11 +40,13 @@ const PRIVACY = [
       <li><b>Supabase</b>: database, sign-in and file storage.</li>
       <li><b>Vercel</b>: hosting of the website and its server functions.</li>
       <li><b>Resend</b>: sending email.</li>
-      <li><b>Anthropic</b>: AI features. When you use Smart Cleanup, Translate, song details lookup or Worship Leader Notes, the song's title, artist and lyrics (or your notes) are sent to Anthropic's Claude to produce the result. Under Anthropic's commercial terms, this data is not used to train their models.</li>
+      <li><b>Google Workspace</b>: our own email, including the messages you send to our support and contact addresses.</li>
+      <li><b>Anthropic</b>: AI features. When you use Smart Cleanup, Translate, song details lookup or Worship Leader Notes, the song's title, artist and lyrics (or your notes) are sent to Anthropic's Claude to produce the result. When you email support, your message (and basic details about your account, such as your plan) may be sent to Claude to help us draft a reply. Under Anthropic's commercial terms, this data is not used to train their models.</li>
       <li><b>Google (YouTube)</b>: when you search for a song's video, your search words are sent to YouTube.</li>
       <li><b>Google and Apple</b>: if you choose to sign in with them.</li>
       <li><b>Stripe and Apple</b>: when paid plans are offered, payments are handled by Stripe on the web and by Apple in the app. We never see or store your full card number.</li>
     </ul>
+    <p><b>StaffList staff.</b> To support you, approved StaffList staff can see account details such as your email, teams, plan, subscription status, song and set counts and storage used. We look at your songs, sets or messages only when you ask us to help with them. Staff sign-in needs a second step, and every look-up and action is logged.</p>
     <p>We may also share information if the law requires it, to protect the rights and safety of people using StaffList, or as part of a sale or merger of the service (in which case this policy continues to apply).</p>
   </>],
   ['How long we keep it', <>
@@ -54,7 +61,7 @@ const PRIVACY = [
     </ul>
   </>],
   ['Security', <>
-    <p>Information is sent over encrypted connections (HTTPS) and stored with providers that encrypt it at rest. Access is limited by your team role. No system is perfectly secure, so please use a strong password and tell us right away if you think your account has been misused.</p>
+    <p>Information is sent over encrypted connections (HTTPS) and stored with providers that encrypt it at rest. Access is limited by your team role, and staff access is limited to approved people, protected by two-step sign-in and logged. No system is perfectly secure, so please use a strong password and tell us right away if you think your account has been misused.</p>
   </>],
   ['Children', <>
     <p>StaffList is meant for adults who lead and serve on worship teams, and is not directed to children under 13. Team leaders who add a child under 13 to a roster should have a parent's permission and should use a parent's email address. If you believe a child under 13 has given us personal information, email {mail} and we will delete it.</p>
@@ -127,7 +134,7 @@ const TERMS = [
   ['Contact', <><p>Questions about these Terms: {mail}.</p></>],
 ]
 
-function LegalPage({ title, intro, sections, other }) {
+function LegalPage({ title, intro, sections, other, effective }) {
   return (
     <div className="min-h-[100dvh] bg-bg text-primary">
       <div className="max-w-2xl mx-auto px-4 sm:px-6 py-8 space-y-8">
@@ -137,7 +144,7 @@ function LegalPage({ title, intro, sections, other }) {
         </header>
         <div className="space-y-2">
           <h1 className="text-2xl font-bold">{title}</h1>
-          <p className="text-sm text-muted">Effective {LEGAL.effective}</p>
+          <p className="text-sm text-muted">Effective {effective || LEGAL.effective}</p>
           {intro && <p className="text-sm leading-relaxed">{intro}</p>}
         </div>
         {sections.map(([h, body], i) => (
@@ -157,7 +164,7 @@ function LegalPage({ title, intro, sections, other }) {
 }
 
 export function Privacy() {
-  return <LegalPage title="Privacy Policy" sections={PRIVACY} other={{ to: '/terms', label: 'Terms of Use' }} />
+  return <LegalPage title="Privacy Policy" sections={PRIVACY} other={{ to: '/terms', label: 'Terms of Use' }} effective={LEGAL.privacyEffective} />
 }
 
 export function Terms() {

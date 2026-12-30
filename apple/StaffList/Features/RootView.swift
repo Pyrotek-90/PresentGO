@@ -27,6 +27,11 @@ struct MainTabView: View {
     @State private var visited: Set<String> = ["sets"]
     @State private var chrome = ChromeState()
     @State private var remote: RemoteTarget?
+    /// A one-time note when the Privacy Policy changes (web: PrivacyNotice in Layout.jsx).
+    @AppStorage("stafflist.privacyNotice") private var privacyNoticeSeen = ""
+    @State private var showPrivacyNotice = false
+    @Environment(\.openURL) private var openURL
+    private static let privacyNotice = "2026-12-30"
 
     private var tabs: [(id: String, title: String)] {
         var t = [("sets", "Sets"), ("songs", "Songs")]
@@ -49,6 +54,22 @@ struct MainTabView: View {
             if let id = RemoteLink.setID(from: url) { remote = RemoteTarget(id: id) }
         }
         .fullScreenCover(item: $remote) { target in RemoteView(setID: target.id) }
+        .onAppear {
+            // Accounts made before the change see it once.
+            let cutoff = ISO8601DateFormatter().date(from: Self.privacyNotice + "T00:00:00Z") ?? .distantPast
+            if privacyNoticeSeen != Self.privacyNotice, let made = session.user?.createdAt, made < cutoff {
+                showPrivacyNotice = true
+            }
+        }
+        .alert("Privacy Policy Updated", isPresented: $showPrivacyNotice) {
+            Button("Read It") {
+                privacyNoticeSeen = Self.privacyNotice
+                openURL(URL(string: "https://stafflist.app/privacy")!)
+            }
+            Button("OK", role: .cancel) { privacyNoticeSeen = Self.privacyNotice }
+        } message: {
+            Text("We updated our Privacy Policy on December 30, 2026: how we handle payments, support emails (AI may help draft our replies; a person approves each one) and staff access for support.")
+        }
     }
 
     @ViewBuilder private func page(_ id: String) -> some View {

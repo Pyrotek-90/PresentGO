@@ -6,7 +6,8 @@ import NotificationBell from './NotificationBell'
 import WorkspaceSwitcher from './WorkspaceSwitcher'
 import { useChurch } from '../contexts/ChurchContext'
 import { useState, useRef, useEffect } from 'react'
-import { WifiOff } from 'lucide-react'
+import { WifiOff, ShieldCheck, X } from 'lucide-react'
+import { LEGAL } from '../lib/legal'
 
 const allNavItems = [
   { to: '/',      label: 'Sets',  icon: CalendarDays },
@@ -225,10 +226,35 @@ export default function Layout({ children }) {
         </div>
       )}
 
+      <PrivacyNotice />
+
       {/* Page content */}
       <main className="flex-1 overflow-auto">
         {children}
       </main>
+    </div>
+  )
+}
+
+// A one-time note when the Privacy Policy changes (it promises to tell people about important
+// changes). Shown to accounts made before the change, until they close it on this device.
+const PRIVACY_NOTICE = '2026-12-30'
+function PrivacyNotice() {
+  const { user } = useAuth()
+  const [open, setOpen] = useState(() => {
+    try { if (localStorage.getItem('stafflist.privacyNotice') === PRIVACY_NOTICE) return false } catch { /* ignore */ }
+    return !!user && (!user.created_at || user.created_at.slice(0, 10) < PRIVACY_NOTICE)
+  })
+  if (!open) return null
+  const close = () => { setOpen(false); try { localStorage.setItem('stafflist.privacyNotice', PRIVACY_NOTICE) } catch { /* ignore */ } }
+  return (
+    <div className="shrink-0 flex items-center gap-2 px-3 py-1.5 bg-accent/10 border-b border-accent/30 text-xs text-[#e5e5e5]">
+      <ShieldCheck size={13} className="text-accent-light shrink-0" />
+      <span className="flex-1 min-w-0">
+        We updated our Privacy Policy on {LEGAL.privacyEffective}: how we handle payments, support emails (AI may help draft our replies; a person approves each one) and staff access for support.{' '}
+        <Link to="/privacy" onClick={close} className="text-accent-light underline">Read it</Link>
+      </span>
+      <button onClick={close} aria-label="Close the Privacy Policy notice" className="p-1 rounded text-muted hover:text-white shrink-0"><X size={13} /></button>
     </div>
   )
 }
