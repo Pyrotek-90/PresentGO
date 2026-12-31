@@ -60,7 +60,7 @@ export async function logUsage(req, { route, status, ms, tally, platform }) {
         p_yt_units: tally.ytUnits,
         p_platform: platform,
       }),
-      signal: AbortSignal.timeout(3000),
+      signal: AbortSignal.timeout(8000),
     }).then(async r => { if (!r.ok) console.error('log_usage', r.status, (await r.text().catch(() => '')).slice(0, 200)) })
   } catch (e) { console.error('log_usage', e.message) /* never block the request on logging */ }
 }

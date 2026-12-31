@@ -10,6 +10,7 @@
 // calendar feeds that use their own token).
 
 import { requireUser } from './_lib/auth.js'
+import { waitUntil } from '@vercel/functions'
 import { track, logUsage } from './_lib/usage.js'
 
 // route -> { load, auth?, action? }
@@ -90,6 +91,7 @@ export default async function handler(req, res) {
   if (!path.startsWith('calendar/')) {
     const ua = String(req.headers['user-agent'] || '')
     const platform = req.headers['x-stafflist-client'] || (/CFNetwork|Darwin|StaffList\//.test(ua) ? 'app' : 'web')
-    await logUsage(req, { route: path, status: res.statusCode, ms: Date.now() - started, tally, platform: String(platform).slice(0, 20) })
+    // After the reply has gone: Vercel keeps the function alive until the row is written.
+    waitUntil(logUsage(req, { route: path, status: res.statusCode, ms: Date.now() - started, tally, platform: String(platform).slice(0, 20) }))
   }
 }

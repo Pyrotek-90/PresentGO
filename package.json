@@ -21,6 +21,7 @@
     "@napi-rs/canvas": "^1.2.1",
     "@sparticuz/chromium": "^153.0.0",
     "@supabase/supabase-js": "^2.39.0",
+    "@vercel/functions": "^4.0.10",
     "lucide-react": "^0.309.0",
     "pdfjs-dist": "^6.4.299",
     "puppeteer-core": "^25.11.0",
