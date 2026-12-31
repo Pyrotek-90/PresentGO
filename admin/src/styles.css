@@ -145,3 +145,9 @@ button.linkish { background: none; border: 0; color: var(--accent-light); paddin
 ul.reqs { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
 ul.reqs a { color: var(--text); text-decoration: underline; text-decoration-color: var(--border); }
 button.ghost.icon { padding: 4px 6px; }
+
+.hbars { display: flex; flex-direction: column; gap: 8px; }
+.hbar { display: grid; grid-template-columns: 200px 1fr 90px; gap: 12px; align-items: center; font-size: 13px; }
+.hbar div { background: #262626; border-radius: 6px; height: 14px; overflow: hidden; }
+.hbar i { display: block; height: 100%; background: var(--accent); border-radius: 6px; }
+.hbar b { text-align: right; font-weight: 600; }

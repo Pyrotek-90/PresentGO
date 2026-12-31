@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Plus, Pencil, Trash2, Loader2, ExternalLink } from 'lucide-react'
 import { api } from '../ops'
-import { Bars, Loading, day } from '../ui'
+import { Loading, day } from '../ui'
 
-const usd = n => `$${Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+const usd = n => `${Number(n) < 0 ? '−' : ''}$${Math.abs(Number(n || 0)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const STATUS = { active: 'Active', planned: 'Planned', stopped: 'Stopped' }
 const blank = { service: '', what: '', plan: '', amount_usd: 0, period: 'month', status: 'active', renews_on: '', url: '', notes: '' }
 
@@ -99,7 +99,15 @@ export default function Costs() {
 
       {soon.length > 0 && <p className="note warn">Renewing in the next 60 days: {soon.map(r => `${r.service} on ${day(r.renews_on)} (${usd(r.amount_usd)})`).join(', ')}.</p>}
 
-      {byService.some(b => b.value > 0) && <section className="card"><h2>Per month by service</h2><Bars items={byService} unit=" USD" height={130} /></section>}
+      {byService.some(b => b.value > 0) && (
+        <section className="card">
+          <h2>Per month by service</h2>
+          <div className="hbars">{byService.filter(b => b.value > 0).map(b => (
+            <div key={b.label} className="hbar"><span>{b.label}</span>
+              <div><i style={{ width: `${(b.value / byService[0].value) * 100}%` }} /></div><b>{usd(b.value)}</b></div>))}</div>
+          <p className="muted small">Free services aren’t shown.</p>
+        </section>
+      )}
 
       <section className="card flush"><h2 className="pad">Active</h2>{table(active)}</section>
       {planned.length > 0 && <section className="card flush"><h2 className="pad">Planned</h2><p className="muted small pad">Not counted in the totals until you mark them active.</p>{table(planned)}</section>}
