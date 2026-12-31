@@ -144,3 +144,4 @@ textarea.reply { width: 100%; background: var(--panel); border: 1px solid var(--
 button.linkish { background: none; border: 0; color: var(--accent-light); padding: 0; justify-content: flex-start; }
 ul.reqs { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
 ul.reqs a { color: var(--text); text-decoration: underline; text-decoration-color: var(--border); }
+button.ghost.icon { padding: 4px 6px; }

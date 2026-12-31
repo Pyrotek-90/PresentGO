@@ -1,7 +1,7 @@
 import { timingSafeEqual } from 'node:crypto'
 import { guard, audit, Denied, MAX_SESSION_HOURS, db } from './_lib/guard.js'
 import { runChecks, SERVICES } from './_lib/status.js'
-import { usageRows, saveLimits, checkLimits } from './_lib/limits.js'
+import { usageRows, saveLimits, checkLimits, loadLimits } from './_lib/limits.js'
 import { runTests, TESTS } from './_lib/tests.js'
 import { stripe, stripeKey, testMode, setupStripe } from './_lib/stripe.js'
 import { draftPending, groupFeatures, reproposeGroup } from './_lib/agents.js'
@@ -38,6 +38,8 @@ import { sendReply } from './_lib/mail.js'
 //   POST draft-send / draft-discard / redraft / thread-status  (logged)
 //   GET  features     feature groups;  POST feature-run, feature-decide, feature-repropose (logged)
 //   GET  support-report
+//   GET  costs        operational costs: fixed rows plus this month's usage costs;  POST cost-save,
+//                     cost-delete, stripe-fee (logged)
 
 // A missing database function means the phase 1 database update hasn't been run yet.
 function needsUpdate(error, file = '2026-12-30_ops_phase1.sql') {
@@ -49,6 +51,7 @@ function needsUpdate(error, file = '2026-12-30_ops_phase1.sql') {
 const P2 = '2026-12-31_ops_phase2.sql'
 const P3 = '2027-01-01_ops_phase3.sql'
 const REPO = 'Pyrotek-90/PresentGO'
+const PC = '2027-01-01_ops_costs.sql'
 
 async function cronKeyOk(req) {
   const { data } = await db().from('ops_settings').select('value').eq('key', 'cron_key').maybeSingle()
@@ -407,6 +410,68 @@ export default async function handler(req, res) {
       const { data, error } = await ctx.sb.rpc('ops_support_report')
       if (error) throw needsUpdate(error, P3)
       return res.json(data)
+    }
+
+    if (route === 'costs' && req.method === 'GET') {
+      const { data: rows, error } = await ctx.sb.from('ops_costs').select('*').order('sort').order('id')
+      if (error) throw needsUpdate(error, PC)
+      const monthStart = new Date(new Date().toISOString().slice(0, 7) + '-01T00:00:00Z').toISOString()
+      const [L, { data: lim }, { data: runs }, { data: paid }, { data: active }, { data: fee }] = await Promise.all([
+        loadLimits(ctx.sb),
+        ctx.sb.rpc('ops_limits'),
+        ctx.sb.from('agent_runs').select('cost_usd').gte('at', monthStart),
+        ctx.sb.from('billing_events').select('amount_cents').eq('type', 'invoice.paid').gte('at', monthStart),
+        ctx.sb.from('church_billing').select('amount_cents, interval').in('status', ['active', 'trialing', 'past_due']),
+        ctx.sb.from('ops_settings').select('value').eq('key', 'stripe_fee').maybeSingle(),
+      ])
+      let stripeFee = { pct: 2.9, fixed: 0.30 }
+      try { if (fee?.value) stripeFee = { ...stripeFee, ...JSON.parse(fee.value) } } catch { /* default */ }
+      const paidCents = (paid || []).reduce((a, r) => a + (r.amount_cents || 0), 0)
+      const usage = {
+        anthropic_app: lim ? (lim.tokens_in_month * L.ai_price_in + lim.tokens_out_month * L.ai_price_out) / 1e6 : 0,
+        anthropic_agents: (runs || []).reduce((a, r) => a + Number(r.cost_usd || 0), 0),
+        stripe: (paidCents / 100) * stripeFee.pct / 100 + (paid || []).length * stripeFee.fixed,
+      }
+      const mrr = (active || []).reduce((a, b) => a + (b.interval === 'year' ? (b.amount_cents || 0) / 12 : (b.amount_cents || 0)), 0) / 100
+      return res.json({ rows: rows || [], usage, stripeFee, payments: (paid || []).length, mrr, monthStart })
+    }
+
+    if (route === 'cost-save' && req.method === 'POST') {
+      const r = req.body?.row || {}
+      const row = {
+        service: String(r.service || '').trim().slice(0, 80),
+        what: String(r.what || '').slice(0, 200) || null,
+        plan: String(r.plan || '').slice(0, 60) || null,
+        amount_usd: Math.max(0, Number(r.amount_usd) || 0),
+        period: r.period === 'year' ? 'year' : 'month',
+        status: ['active', 'planned', 'stopped'].includes(r.status) ? r.status : 'active',
+        renews_on: /^\d{4}-\d{2}-\d{2}$/.test(r.renews_on || '') ? r.renews_on : null,
+        url: /^https:\/\//.test(r.url || '') ? String(r.url).slice(0, 300) : null,
+        notes: String(r.notes || '').slice(0, 500) || null,
+        updated_at: new Date().toISOString(),
+      }
+      if (!row.service) return res.status(400).json({ error: 'Enter the service name.' })
+      const q = r.id ? ctx.sb.from('ops_costs').update(row).eq('id', r.id) : ctx.sb.from('ops_costs').insert({ ...row, sort: 85 })
+      const { error } = await q
+      if (error) throw needsUpdate(error, PC)
+      await audit(ctx, r.id ? 'update_cost' : 'add_cost', row.service, { amount: row.amount_usd, period: row.period, status: row.status })
+      return res.json({ ok: true })
+    }
+
+    if (route === 'cost-delete' && req.method === 'POST') {
+      const { data: row } = await ctx.sb.from('ops_costs').select('service, kind').eq('id', req.body?.id).maybeSingle()
+      if (row?.kind === 'usage') return res.status(400).json({ error: 'Usage rows are worked out automatically; mark them stopped instead.' })
+      await ctx.sb.from('ops_costs').delete().eq('id', req.body?.id)
+      await audit(ctx, 'delete_cost', row?.service || String(req.body?.id))
+      return res.json({ ok: true })
+    }
+
+    if (route === 'stripe-fee' && req.method === 'POST') {
+      const pct = Number(req.body?.pct), fixed = Number(req.body?.fixed)
+      if (!(pct >= 0 && pct < 20 && fixed >= 0 && fixed < 5)) return res.status(400).json({ error: 'Check the fee rate.' })
+      await ctx.sb.from('ops_settings').upsert({ key: 'stripe_fee', value: JSON.stringify({ pct, fixed }) })
+      await audit(ctx, 'change_stripe_fee', null, { pct, fixed })
+      return res.json({ ok: true })
     }
 
     if (route === 'sign-out' && req.method === 'POST') {

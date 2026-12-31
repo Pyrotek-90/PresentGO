@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   LayoutDashboard, Gauge, BookOpen, FlaskConical, Mail, Lightbulb, Activity, Users, TrendingUp,
-  ScrollText, Home, LogOut, Loader2, ShieldCheck, ShieldAlert, BarChart3, CreditCard, Lock,
+  ScrollText, Home, LogOut, Loader2, ShieldCheck, ShieldAlert, BarChart3, CreditCard, Lock, Wallet,
 } from 'lucide-react'
 import { supa, api } from './ops'
 import Overview from './pages/Overview'
@@ -19,6 +19,7 @@ import Payments from './pages/Payments'
 import Privacy from './pages/Privacy'
 import EmailAgent from './pages/EmailAgent'
 import FeatureAgent from './pages/FeatureAgent'
+import Costs from './pages/Costs'
 
 const IDLE_MINUTES = 30
 
@@ -30,6 +31,7 @@ export const PAGES = [
   { id: 'people', label: 'People', icon: Users, about: 'Find anyone by email or name: teams, plan, songs, sets, storage, devices, last seen; refund or cancel a Stripe subscription.' },
   { id: 'status', label: 'Status', icon: Activity, about: 'Website, database, email, AI and file storage, checked every 5 minutes, with history and email alerts when one goes down.' },
   { id: 'payments', label: 'Payments', icon: CreditCard, about: 'Stripe subscriptions: revenue, upgrades and cancellations, failed payments and refunds, revenue per team and profit per plan.' },
+  { id: 'costs', label: 'Operational costs', icon: Wallet, about: 'What each service costs to run StaffList: Vercel, Supabase, Resend, Cloudflare, Google Workspace, Apple, AI and Stripe fees, against revenue.' },
   { id: 'limits', label: 'Limits', icon: Gauge, about: "Each service's use against its plan limit: Supabase, Resend, Anthropic AI, YouTube. Warnings at 80% and 95%." },
   { id: 'trends', label: 'Trends', icon: TrendingUp, about: 'By plan: songs, sets, storage, and each AI feature for Pro and Ultimate.' },
   { id: 'tests', label: 'Tests', icon: FlaskConical, about: 'Run the smoke checks and see pass or fail, with history.' },
@@ -141,6 +143,7 @@ export default function App() {
         {current.id === 'people' && <People />}
         {current.id === 'status' && <Status />}
         {current.id === 'payments' && <Payments />}
+        {current.id === 'costs' && <Costs />}
         {current.id === 'limits' && <Limits />}
         {current.id === 'trends' && <Trends />}
         {current.id === 'tests' && <Tests />}
