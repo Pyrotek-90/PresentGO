@@ -125,7 +125,7 @@ language sql stable security definer set search_path = public as $$
       select wk::date as week,
              (select count(*) from public.support_threads t where t.kind = 'support' and t.created_at >= wk and t.created_at < wk + interval '7 days') as support,
              (select count(*) from public.support_threads t where t.kind = 'feature' and t.created_at >= wk and t.created_at < wk + interval '7 days') as feature,
-             (select round(extract(epoch from percentile_cont(0.5) within group (order by t.first_reply_at - t.created_at)) / 3600, 1)
+             (select round((extract(epoch from percentile_cont(0.5) within group (order by t.first_reply_at - t.created_at)) / 3600)::numeric, 1)
                 from public.support_threads t where t.first_reply_at is not null and t.created_at >= wk and t.created_at < wk + interval '7 days') as median_reply_hours
         from generate_series(date_trunc('week', now()) - interval '11 weeks', date_trunc('week', now()), interval '1 week') wk) x),
     'topics', (select coalesce(json_agg(x order by x.n desc), '[]'::json) from (
