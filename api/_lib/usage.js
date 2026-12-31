@@ -42,9 +42,11 @@ export async function logUsage(req, { route, status, ms, tally, platform }) {
   try {
     await fetch(`${url}/rest/v1/rpc/log_usage`, {
       method: 'POST',
+      // Signed in: as the caller (so the row gets their user id). Signed out: the public key alone
+      // (a publishable key isn't a token, so it can't go in Authorization).
       headers: {
         apikey: anon,
-        Authorization: /^Bearer\s+\S+/.test(auth) ? auth : `Bearer ${anon}`,
+        ...(/^Bearer\s+\S+/.test(auth) ? { Authorization: auth } : {}),
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
@@ -59,6 +61,6 @@ export async function logUsage(req, { route, status, ms, tally, platform }) {
         p_platform: platform,
       }),
       signal: AbortSignal.timeout(3000),
-    })
-  } catch { /* never block the request on logging */ }
+    }).then(async r => { if (!r.ok) console.error('log_usage', r.status, (await r.text().catch(() => '')).slice(0, 200)) })
+  } catch (e) { console.error('log_usage', e.message) /* never block the request on logging */ }
 }
