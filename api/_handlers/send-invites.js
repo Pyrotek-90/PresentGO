@@ -11,6 +11,7 @@
 // limits it to their own team. Needs RESEND_API_KEY and EMAIL_FROM in Vercel.
 
 import { extraTimes, timeText as extraTimeText } from '../../src/lib/setTimes.js'
+import { noteEmail } from '../_lib/usage.js'
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 const UUID = /^[0-9a-f-]{36}$/i
@@ -139,6 +140,7 @@ export default async function handler(req, res) {
       signal: AbortSignal.timeout(10000),
     })
     if (!r.ok) console.error('resend', r.status, await r.text().catch(() => ''))
+    else noteEmail(1)
     return r.ok
   }
 

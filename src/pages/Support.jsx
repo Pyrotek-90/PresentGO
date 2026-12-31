@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { useLocation } from 'react-router-dom'
-import { ChevronDown, Lightbulb, Mail, Check, HelpCircle } from 'lucide-react'
+import { useLocation, Link } from 'react-router-dom'
+import { ChevronDown, Lightbulb, Mail, Check, HelpCircle, BookOpen } from 'lucide-react'
+import { ARTICLES } from '../lib/kbArticles'
 import PublicLayout from '../components/PublicLayout'
 import { useAuth } from '../contexts/AuthContext'
 import { LEGAL } from '../lib/legal'
@@ -145,11 +146,24 @@ export default function Support() {
           <h1 className="text-3xl sm:text-5xl font-semibold tracking-tight">Help and Support</h1>
           <p className="text-muted sm:text-lg">Answers to common questions, a place to suggest what StaffList should do next, and a way to reach us.</p>
           <div className="flex flex-wrap justify-center gap-2 pt-2">
+            <a href="#guides" className="px-4 py-2 rounded-full border border-border text-sm hover:bg-card">Guides</a>
             <a href="#faq" className="px-4 py-2 rounded-full border border-border text-sm hover:bg-card">FAQ</a>
             <a href="#feature-request" className="px-4 py-2 rounded-full border border-border text-sm hover:bg-card">Request a feature</a>
             <a href="#contact" className="px-4 py-2 rounded-full border border-border text-sm hover:bg-card">Contact us</a>
           </div>
         </header>
+
+        <section id="guides" aria-labelledby="guides-h" className="scroll-mt-20 space-y-5 max-w-3xl mx-auto">
+          <h2 id="guides-h" className="text-2xl font-semibold flex items-center gap-2"><BookOpen size={22} className="text-accent-light" /> Guides</h2>
+          <div className="grid sm:grid-cols-2 gap-3">
+            {ARTICLES.map(a => (
+              <Link key={a.slug} to={`/support/${a.slug}`} className="rounded-xl border border-border bg-card p-4 hover:border-accent">
+                <p className="font-medium">{a.title}</p>
+                <p className="text-sm text-muted mt-1">{a.summary}</p>
+              </Link>
+            ))}
+          </div>
+        </section>
 
         <section id="faq" aria-labelledby="faq-h" className="scroll-mt-20 space-y-5 max-w-3xl mx-auto">
           <h2 id="faq-h" className="text-2xl font-semibold flex items-center gap-2"><HelpCircle size={22} className="text-accent-light" /> Frequently asked questions</h2>

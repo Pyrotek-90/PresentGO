@@ -34,6 +34,8 @@ export default function Settings() {
   useEffect(() => {
     if (window.location.hash === '#plans') setShowPlans(true)
   }, [])
+  // Back from Stripe Checkout or the billing page (?billing=success|canceled|done).
+  const [billingNote] = useState(() => new URLSearchParams(window.location.search).get('billing'))
   const [libLang, setLibLang] = useState(user?.user_metadata?.library_language || DEFAULT_LIBRARY_LANGUAGE)
   const [libLangState, setLibLangState] = useState(null)   // null | 'saving' | 'saved' | 'error'
   // Only offer languages that songs in the library are actually in.
@@ -220,6 +222,10 @@ export default function Settings() {
             </div>
             <span className="text-xs text-accent-light font-medium">Compare plans ›</span>
           </button>
+          {billingNote === 'success' && (
+            <p className="text-xs text-green-400 px-1">Thank you! Your payment went through. Your plan updates within a minute; refresh the page if it hasn't.</p>
+          )}
+          {billingNote === 'canceled' && <p className="text-xs text-muted px-1">Checkout was canceled. Nothing was charged.</p>}
           {showPlans && <PlanMatrix current={currentPlan} onClose={() => setShowPlans(false)} />}
           <ExportLibrary />
           <DeleteAccount />

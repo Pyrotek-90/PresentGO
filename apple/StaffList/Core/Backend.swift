@@ -69,6 +69,8 @@ actor StaffListAPI {
         // The current access token; supabase-swift refreshes it when needed.
         let token = try await supabase.auth.session.accessToken
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        // Lets the ops console count web and app use separately.
+        request.setValue(ProcessInfo.processInfo.isMacCatalystApp ? "mac" : "app", forHTTPHeaderField: "X-StaffList-Client")
         return request
     }
 

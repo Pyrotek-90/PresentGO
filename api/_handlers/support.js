@@ -1,4 +1,5 @@
 import { LEGAL } from '../../src/lib/legal.js'
+import { noteEmail } from '../_lib/usage.js'
 
 // Support page forms (Feature Request and Contact Us). Emails the request with Resend, with
 // Reply-To set to the sender so a reply goes straight back to them.
@@ -59,6 +60,7 @@ export default async function handler(req, res) {
       console.error('resend', r.status, await r.text().catch(() => ''))
       return res.status(502).json({ error: 'send' })
     }
+    noteEmail(1)
     return res.status(200).json({ ok: true })
   } catch (e) {
     console.error('support', e)

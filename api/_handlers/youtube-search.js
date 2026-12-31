@@ -1,3 +1,4 @@
+import { noteYouTube } from '../_lib/usage.js'
 const decode = t => (t || '').replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
 
 export default async function handler(req, res) {
@@ -28,6 +29,7 @@ export default async function handler(req, res) {
     const url = new URL('https://www.googleapis.com/youtube/v3/search')
     url.search = new URLSearchParams({ part: 'snippet', type: 'video', maxResults: '15', videoEmbeddable: 'true', q, key }).toString()
     const r = await fetch(url, { signal: AbortSignal.timeout(6000) })
+    noteYouTube(100)   // a search costs 100 units of the daily quota
     const json = await r.json()
     if (!r.ok) return res.status(502).json({ error: json?.error?.message || 'YouTube search failed' })
     const results = (json.items || []).map(i => ({

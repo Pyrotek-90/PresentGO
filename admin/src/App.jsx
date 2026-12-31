@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   LayoutDashboard, Gauge, BookOpen, FlaskConical, Mail, Lightbulb, Activity, Users, TrendingUp,
-  ScrollText, Home, LogOut, Loader2, ShieldCheck, ShieldAlert, BarChart3,
+  ScrollText, Home, LogOut, Loader2, ShieldCheck, ShieldAlert, BarChart3, CreditCard, Lock,
 } from 'lucide-react'
 import { supa, api } from './ops'
 import Overview from './pages/Overview'
@@ -11,6 +11,12 @@ import Dashboard from './pages/Dashboard'
 import Reports from './pages/Reports'
 import People from './pages/People'
 import Status from './pages/Status'
+import Limits from './pages/Limits'
+import Trends from './pages/Trends'
+import Tests from './pages/Tests'
+import Knowledge from './pages/Knowledge'
+import Payments from './pages/Payments'
+import Privacy from './pages/Privacy'
 
 const IDLE_MINUTES = 30
 
@@ -19,12 +25,14 @@ export const PAGES = [
   { id: 'overview', label: 'Overview', icon: Home },
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, about: 'People and teams by plan (Free, Solo, Pro, Ultimate); sign-ups, upgrades and cancellations per day, month, quarter and year.' },
   { id: 'reports', label: 'Reports', icon: BarChart3, about: 'First-week progress, retention, at-risk teams, upgrade candidates, weekly activity, imports, Terms agreement and email delivery.' },
-  { id: 'people', label: 'People', icon: Users, about: 'Find anyone by email or name: teams, plan, songs, sets, storage, devices, last seen. Plan changes, refunds and cancellations come with payments in phase 2.' },
+  { id: 'people', label: 'People', icon: Users, about: 'Find anyone by email or name: teams, plan, songs, sets, storage, devices, last seen; refund or cancel a Stripe subscription.' },
   { id: 'status', label: 'Status', icon: Activity, about: 'Website, database, email, AI and file storage, checked every 5 minutes, with history and email alerts when one goes down.' },
-  { id: 'limits', label: 'Limits', icon: Gauge, phase: 2, about: "Each service's use against its plan limit: Supabase, Resend, Anthropic AI, YouTube, Google sign-in. Warnings at 80% and 95%." },
-  { id: 'trends', label: 'Trends', icon: TrendingUp, phase: 2, about: 'By plan: songs, sets, storage, and each AI feature for Pro and Ultimate.' },
-  { id: 'tests', label: 'Tests', icon: FlaskConical, phase: 2, about: 'Run the test suites and see pass or fail, with history.' },
-  { id: 'knowledge', label: 'Knowledge base', icon: BookOpen, phase: 2, about: 'Use-case articles, shared with the Support page and the email agent.' },
+  { id: 'payments', label: 'Payments', icon: CreditCard, about: 'Stripe subscriptions: revenue, upgrades and cancellations, failed payments and refunds, revenue per team and profit per plan.' },
+  { id: 'limits', label: 'Limits', icon: Gauge, about: "Each service's use against its plan limit: Supabase, Resend, Anthropic AI, YouTube. Warnings at 80% and 95%." },
+  { id: 'trends', label: 'Trends', icon: TrendingUp, about: 'By plan: songs, sets, storage, and each AI feature for Pro and Ultimate.' },
+  { id: 'tests', label: 'Tests', icon: FlaskConical, about: 'Run the smoke checks and see pass or fail, with history.' },
+  { id: 'knowledge', label: 'Knowledge base', icon: BookOpen, about: 'Use-case articles, shared with the Support page and the email agent.' },
+  { id: 'privacy', label: 'Privacy requests', icon: Lock, about: 'Requests to delete, copy or correct data, with the 30-day due date.' },
   { id: 'email', label: 'Email agent', icon: Mail, phase: 3, about: 'Support emails with drafted replies; you edit, approve and send.' },
   { id: 'features', label: 'Feature agent', icon: Lightbulb, phase: 3, about: 'Feature requests grouped, with proposed solutions and pull requests for your review.' },
   { id: 'audit', label: 'Audit log', icon: ScrollText },
@@ -130,6 +138,12 @@ export default function App() {
         {current.id === 'reports' && <Reports />}
         {current.id === 'people' && <People />}
         {current.id === 'status' && <Status />}
+        {current.id === 'payments' && <Payments />}
+        {current.id === 'limits' && <Limits />}
+        {current.id === 'trends' && <Trends />}
+        {current.id === 'tests' && <Tests />}
+        {current.id === 'knowledge' && <Knowledge />}
+        {current.id === 'privacy' && <Privacy />}
         {current.phase && <Placeholder page={current} />}
       </main>
     </div>

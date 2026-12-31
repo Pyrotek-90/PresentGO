@@ -43,6 +43,20 @@ export function AuthProvider({ children }) {
     return () => subscription.unsubscribe()
   }, [])
 
+  // Tell the ops console which version of the web app this account uses (once a day per browser;
+  // platform and version only).
+  useEffect(() => {
+    if (!user?.id || user.id === 'mock-user-id' || !navigator.onLine) return
+    const key = 'stafflist.seen'
+    const today = new Date().toISOString().slice(0, 10)
+    try { if (localStorage.getItem(key) === `${user.id}:${today}`) return } catch { /* ignore */ }
+    const ua = navigator.userAgent
+    const os = /iPad|iPhone|iPod/.test(ua) ? 'iOS' : /Android/.test(ua) ? 'Android' : /Mac/.test(ua) ? 'macOS' : /Win/.test(ua) ? 'Windows' : /Linux|CrOS/.test(ua) ? 'Linux/ChromeOS' : 'Other'
+    const browser = /Edg\//.test(ua) ? 'Edge' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : 'Other'
+    supabase.rpc('note_seen', { p_platform: 'web', p_version: __APP_VERSION__, p_os: `${os} · ${browser}` })
+      .then(({ error }) => { if (!error) try { localStorage.setItem(key, `${user.id}:${today}`) } catch { /* ignore */ } })
+  }, [user?.id])
+
   // The Terms version they agreed to goes with the account (saved to terms_acceptances once signed in).
   const signUp = (email, password) =>
     supabase.auth.signUp({ email, password, options: { data: { terms_version: TERMS_VERSION } } })

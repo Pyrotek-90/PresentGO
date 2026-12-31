@@ -2,11 +2,26 @@ import { useEffect, useState } from 'react'
 import { api } from '../ops'
 import { Bars, Loading, PLAN_LABEL, num, bytes, pct, ago } from '../ui'
 
+const ROUTE_LABEL = {
+  'cleanup-lyrics': 'Smart Cleanup (AI)', 'translate-lyrics': 'AI Translate', 'worship-note': 'Worship Leader Note (AI)',
+  'song-details': 'Key / BPM look-up (AI)', 'custom-slide/draft': 'Custom Slide draft (AI)', 'custom-slide/render': 'Custom Slide render',
+  'custom-slide/save': 'Custom Slide save', 'youtube-search': 'YouTube search', 'send-invites': 'Set requests and invites (email)',
+  'send-team-message': 'Team message (email)', 'support': 'Support and feature forms', 'export-songbook': 'Songbook PDF',
+  'songs/parse': 'Read a chord chart', 'songs/slides': 'Make slides', 'songs/chart': 'Chord chart', 'songs/transpose': 'Transpose',
+  'songs/keys': 'Keys', 'songs/language': 'Detect language', 'songs/import-pdf': 'Import a PDF', 'songs/save': 'Save a song',
+  'songs/search-lyrics': 'Lyrics search', 'sets/save': 'Save a set', 'sets/slides': 'Set slides', 'reports/ccli': 'CCLI Report',
+  'thoughts/week': 'Worship thought', 'billing/checkout': 'Checkout (Stripe)', 'billing/portal': 'Billing page (Stripe)',
+}
+const PLATFORM = { web: 'Website', iphone: 'iPhone app', ipad: 'iPad app', mac: 'Mac app' }
+const ms = n => (n == null ? '—' : n >= 1000 ? `${(n / 1000).toFixed(1)} s` : `${n} ms`)
+
 export default function Reports() {
   const [r, setR] = useState(null)
   const [err, setErr] = useState(null)
   const [mail, setMail] = useState(null)
+  const [usage, setUsage] = useState(null)
   useEffect(() => {
+    api('usage').then(setUsage).catch(e => setUsage({ error: e.message }))
     api('reports').then(setR).catch(e => setErr(e.message))
     api('email-delivery').then(setMail).catch(e => setMail({ unavailable: e.message }))
   }, [])
@@ -23,7 +38,7 @@ export default function Reports() {
       <h1>Reports</h1>
       <p className="muted">Counts and dates only, never the words of anyone's songs, sets or messages.</p>
       <nav className="toc">
-        {['First-week progress', 'Retention', 'At-risk teams', 'Upgrade candidates', 'Weekly activity', 'Imports', 'Terms agreement', 'Email delivery'].map(t =>
+        {['First-week progress', 'Retention', 'At-risk teams', 'Upgrade candidates', 'Weekly activity', 'Imports', 'Terms agreement', 'Email delivery', 'Feature use', 'Errors and slow functions', 'Devices and versions', 'App crashes'].map(t =>
           <a key={t} href={`#reports`} onClick={e => { e.preventDefault(); document.getElementById(t)?.scrollIntoView({ behavior: 'smooth' }) }}>{t}</a>)}
       </nav>
 
@@ -105,6 +120,42 @@ export default function Reports() {
             </table>
           </>
         })()}
+      </section>
+      {usage?.error && <p className="note error">{usage.error}</p>}
+      <section className="card flush" id="Feature use">
+        <h2 className="pad">Feature use, last 30 days</h2>
+        <p className="muted small pad">Calls to the StaffList API, counted from December 31, 2026. Features that run only in the browser (editing, presenting) aren't counted here.</p>
+        <table><thead><tr><th>Feature</th><th className="r">Calls</th><th className="r">People</th><th className="r">Web</th><th className="r">App</th><th>Last used</th></tr></thead>
+          <tbody>{!usage && <tr><td colSpan={6}><Loading /></td></tr>}
+            {usage?.feature_use?.length === 0 && <tr><td colSpan={6} className="muted">No calls counted yet.</td></tr>}
+            {usage?.feature_use?.map(f => <tr key={f.route}><td>{ROUTE_LABEL[f.route] || f.route}</td><td className="r">{num(f.calls)}</td><td className="r">{num(f.people)}</td><td className="r">{num(f.web)}</td><td className="r">{num(f.app)}</td><td>{ago(f.last_used)}</td></tr>)}</tbody>
+        </table>
+      </section>
+
+      <section className="card flush" id="Errors and slow functions">
+        <h2 className="pad">Errors and slow functions, last 7 days</h2>
+        <p className="muted small pad">Failed = the server broke (5xx). Refused = the request was turned away (not signed in, not on the plan, bad input), which is usually expected. Times are the middle (p50) and slowest 5% (p95).</p>
+        <table><thead><tr><th>Function</th><th className="r">Calls</th><th className="r">Failed</th><th className="r">Refused</th><th className="r">p50</th><th className="r">p95</th></tr></thead>
+          <tbody>{usage?.errors?.length === 0 && <tr><td colSpan={6} className="muted">No calls counted yet.</td></tr>}
+            {usage?.errors?.map(f => <tr key={f.route}><td>{ROUTE_LABEL[f.route] || f.route}</td><td className="r">{num(f.calls)}</td>
+              <td className="r" style={{ color: f.failed ? 'var(--error)' : undefined }}>{num(f.failed)}{f.failed ? ` (${pct(f.failed, f.calls)})` : ''}</td>
+              <td className="r">{num(f.refused)}</td><td className="r">{ms(f.p50_ms)}</td><td className="r" style={{ color: f.p95_ms > 15000 ? 'var(--warn)' : undefined }}>{ms(f.p95_ms)}</td></tr>)}</tbody>
+        </table>
+      </section>
+
+      <section className="card flush" id="Devices and versions">
+        <h2 className="pad">Devices and versions, last 60 days</h2>
+        <p className="muted small pad">Reported once a day at sign-in by the website, and by the app from its next TestFlight build.</p>
+        <table><thead><tr><th>Platform</th><th>Version</th><th className="r">People</th><th>Last seen</th></tr></thead>
+          <tbody>{usage?.devices?.length === 0 && <tr><td colSpan={4} className="muted">Nothing reported yet.</td></tr>}
+            {usage?.devices?.map((d, i) => <tr key={i}><td>{PLATFORM[d.platform] || d.platform}</td><td>{d.app_version}</td><td className="r">{num(d.people)}</td><td>{ago(d.last_seen)}</td></tr>)}</tbody>
+        </table>
+      </section>
+
+      <section className="card" id="App crashes">
+        <h2>App crashes</h2>
+        <p>Crash reports from TestFlight and the App Store are collected by Apple. Open them in App Store Connect under <b>TestFlight → Crashes</b>, or in Xcode under <b>Window → Organizer → Crashes</b>.</p>
+        <p><a className="link" href="https://appstoreconnect.apple.com/apps" target="_blank" rel="noreferrer">Open App Store Connect ↗</a></p>
       </section>
     </div>
   )

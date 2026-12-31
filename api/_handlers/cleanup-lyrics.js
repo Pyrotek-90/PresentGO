@@ -1,5 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { checkPaid } from '../_lib/plan.js'
+import { noteAI } from '../_lib/usage.js'
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' })
@@ -37,6 +38,7 @@ ${lyrics}`,
       }],
     })
 
+    noteAI(response)
     return res.json({ cleaned: response.content[0].text })
   } catch (err) {
     console.error('cleanup-lyrics error:', err)

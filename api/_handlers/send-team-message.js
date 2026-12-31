@@ -1,4 +1,5 @@
 import { checkPaid } from '../_lib/plan.js'
+import { noteEmail } from '../_lib/usage.js'
 
 // Emails a message from the worship leader to the chosen team members (they also get it in the app's
 // Notifications through the send_team_message database function). One-way, do-not-reply email via Resend.
@@ -58,6 +59,7 @@ export default async function handler(req, res) {
         signal: AbortSignal.timeout(10000),
       })
       if (!mail.ok) { console.error('resend', mail.status, await mail.text().catch(() => '')); failed.push(m.id); continue }
+      noteEmail(1)
       sent.push(m.id)
     }
     return res.status(200).json({ sent, noEmail, failed })

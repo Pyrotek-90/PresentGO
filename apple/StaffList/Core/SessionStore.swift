@@ -4,6 +4,7 @@ import Observation
 import Supabase
 import AuthenticationServices
 import CryptoKit
+import UIKit
 
 /// Who is signed in and which team they're looking at. Shared with every screen through the
 /// SwiftUI environment.
@@ -79,7 +80,7 @@ final class SessionStore {
                     let isNew = user?.id != session.user.id
                     user = session.user
                     phase = .signedIn
-                    if isNew { await loadTeams() }
+                    if isNew { await loadTeams(); await noteSeen() }
                 } else {
                     signedOutState()
                 }
@@ -89,6 +90,23 @@ final class SessionStore {
                 break
             }
         }
+    }
+
+    /// Tells the ops console which app and version this account uses (platform, version, OS only).
+    func noteSeen() async {
+        #if targetEnvironment(macCatalyst)
+        let platform = "mac"
+        #else
+        let platform = UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
+        #endif
+        let info = Bundle.main.infoDictionary
+        let version = "\(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?"))"
+        let os = ProcessInfo.processInfo.operatingSystemVersionString
+        var params: JSONObject = [:]
+        params["p_platform"] = .string(platform)
+        params["p_version"] = .string(version)
+        params["p_os"] = .string(os)
+        _ = try? await supabase.rpc("note_seen", params: params).execute()
     }
 
     private func signedOutState() {

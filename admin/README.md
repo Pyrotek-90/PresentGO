@@ -22,11 +22,24 @@ Every sign-in, sign-out, denied attempt and action is written to `admin_audit`.
    - `SUPABASE_ANON_KEY` — same as the main project (public)
    - `SUPABASE_SERVICE_ROLE_KEY` — Supabase → Project Settings → API → service_role (secret: only here)
    - `RESEND_API_KEY` — for alerts (phase 1)
+   - `STRIPE_SECRET_KEY` — Stripe secret key (sk_test_… until launch); also add it to the main
+     `stafflist` project, which makes Checkout sessions (phase 2)
 5. Redeploy. `https://ops.stafflist.app/api/health` shows which keys are set (yes/no only).
 
 ## Code
 
 - `api/ops.js` — the one server function (`/api/<route>`): config, health, session, audit, sign-out.
 - `api/_lib/guard.js` — the checks every request passes, and the audit log writer.
-- `src/` — the React site: sign-in, the page shell, Overview and Audit log. The other pages are
-  placeholders until their phase.
+- `api/stripe-webhook.js` — Stripe events: keeps `churches.plan` in step with payments and records
+  money events for the revenue reports. Its secret is saved by Payments → Set up Stripe.
+- `api/_lib/limits.js`, `tests.js`, `stripe.js`, `status.js` — limits and the daily limit email,
+  the smoke checks, Stripe calls, the 5-minute status checks.
+- `src/` — the React site: sign-in, the page shell and one file per page. Phase 3 pages (agents)
+  are placeholders until then.
+
+## Phase 2 setup
+
+1. Run `supabase/migrations/2026-12-31_ops_phase2.sql` in the Supabase SQL Editor.
+2. Add `STRIPE_SECRET_KEY` to both Vercel projects and redeploy both.
+3. In the console, Payments → Set up Stripe products and webhook.
+4. Knowledge base articles live in `content/kb/*.md` (shown on stafflist.app/support too).

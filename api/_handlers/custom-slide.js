@@ -3,6 +3,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import { checkPaid } from '../_lib/plan.js'
 import { userDb } from '../_lib/db.js'
 import { drawSlide, FONT_FILES, W, H } from '../../src/lib/customSlide.js'
+import { noteAI } from '../_lib/usage.js'
 
 // Custom Slides (Pro). One handler, three actions:
 //   draft  { kind, answers }                       → { text } — the AI's wording for the slide
@@ -88,6 +89,7 @@ ${given}
 Return ONLY a JSON object with those fields, no other text.`,
     }],
   })
+  noteAI(response)
   const out = response.content.map(b => b.text || '').join('').trim()
   const json = JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1))
   const text = cleanSpec({ kind, text: json }).text

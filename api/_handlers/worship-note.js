@@ -1,5 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { checkPaid } from '../_lib/plan.js'
+import { noteAI } from '../_lib/usage.js'
 
 // Worship Leader Note for one song (same shape as the Sunday Song Prep reflection page):
 // a summary, a pastoral reflection, and 2-3 Scripture verses (KJV, public domain).
@@ -38,6 +39,7 @@ Include 2 or 3 verses the song draws from or resonates with. Quote the King Jame
       }],
     })
 
+    noteAI(response)
     const out = response.content.map(b => b.text || '').join('').trim()
     const json = JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1))
     const verses = (Array.isArray(json.verses) ? json.verses : [])

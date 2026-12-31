@@ -1,5 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { checkPaid } from '../_lib/plan.js'
+import { noteAI } from '../_lib/usage.js'
 
 // Translates song lyrics into English line by line, keeping the same [Section] labels and the
 // same number of lines in each section so the translation can line up with the slides.
@@ -25,6 +26,7 @@ export default async function handler(req, res) {
         max_tokens: 20,
         messages: [{ role: 'user', content: `What language are these song lyrics in? They may be romanized (for example Hindi written in English letters). Reply with only the language name in English, one or two words.\n\n${lyrics.slice(0, 2000)}` }],
       })
+      noteAI(r)
       const language = r.content.map(b => b.text || '').join('').trim().replace(/[.\n].*$/s, '').slice(0, 30)
       return res.json({ language })
     }
@@ -48,6 +50,7 @@ ${lyrics}`,
       }],
     })
 
+    noteAI(response)
     const out = response.content.map(b => b.text || '').join('').trim()
     const m = out.match(/^LANGUAGE:\s*(.+)\n+/i)
     const language = m ? m[1].trim() : ''

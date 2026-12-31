@@ -72,10 +72,6 @@ export async function runChecks() {
 }
 
 async function sendAlerts(sb, alerts) {
-  if (!process.env.RESEND_API_KEY) return
-  const { data: owners } = await sb.from('staff_admins').select('email').eq('role', 'owner')
-  const to = (owners || []).map(o => o.email)
-  if (!to.length) return
   const down = alerts.filter(a => a.kind === 'down'), back = alerts.filter(a => a.kind === 'back')
   const subject = down.length
     ? `StaffList: ${down.map(a => a.label).join(', ')} ${down.length > 1 ? 'are' : 'is'} down`
@@ -84,11 +80,19 @@ async function sendAlerts(sb, alerts) {
   const lines = alerts.map(a => a.kind === 'down'
     ? `${a.label} is down since ${when(a.since)} (Chicago time). Last error: ${a.detail || 'no answer'}.`
     : `${a.label} is back. It was down from ${when(a.since)}.`)
-  const text = `${lines.join('\n')}\n\nStatus page: https://ops.stafflist.app/#status`
+  await emailOwners(sb, subject, `${lines.join('\n')}\n\nStatus page: https://ops.stafflist.app/#status`)
+}
+
+// Emails everyone with the Owner role on the allow list. Used by status and limit alerts.
+export async function emailOwners(sb, subject, text) {
+  if (!process.env.RESEND_API_KEY) return
+  const { data: owners } = await sb.from('staff_admins').select('email').eq('role', 'owner')
+  const to = (owners || []).map(o => o.email)
+  if (!to.length) return
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ from: process.env.ALERT_FROM || 'StaffList Ops <ops@stafflist.app>', to, subject, text }),
   })
-  if (!res.ok) console.error('alert email failed', res.status, await res.text().catch(() => ''))
+  if (!res.ok) console.error('owner email failed', res.status, await res.text().catch(() => ''))
 }

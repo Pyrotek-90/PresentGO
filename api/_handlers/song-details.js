@@ -1,5 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { checkPaid } from '../_lib/plan.js'
+import { noteAI } from '../_lib/usage.js'
 
 async function deezerBpm(title, artist) {
   try {
@@ -45,6 +46,7 @@ Reply with ONLY a JSON object:
       }),
     ])
 
+    noteAI(response)
     const text = response.content[0]?.text || ''
     const parsed = JSON.parse(text.match(/\{[\s\S]*\}/)?.[0] || '{}')
     const aiBpm = Number.isFinite(parsed.bpm) && parsed.bpm >= 40 && parsed.bpm <= 240 ? Math.round(parsed.bpm) : null

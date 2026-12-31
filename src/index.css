@@ -106,3 +106,15 @@
   transform: translateY(0);
   transition: opacity 200ms ease, transform 200ms ease;
 }
+
+/* Knowledge base guides (src/pages/SupportArticle.jsx) */
+.kb-body h2 { font-size: 1.15rem; font-weight: 600; margin: 1.4rem 0 0.5rem; }
+.kb-body h2:first-child { margin-top: 0; }
+.kb-body h3 { font-weight: 600; margin: 1rem 0 0.4rem; }
+.kb-body p { margin: 0.5rem 0; }
+.kb-body ul, .kb-body ol { margin: 0.5rem 0 0.5rem 1.25rem; }
+.kb-body ul { list-style: disc; }
+.kb-body ol { list-style: decimal; }
+.kb-body li { margin: 0.25rem 0; }
+.kb-body b { font-weight: 600; }
+.kb-body a { text-decoration: underline; }

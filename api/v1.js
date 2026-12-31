@@ -10,6 +10,7 @@
 // calendar feeds that use their own token).
 
 import { requireUser } from './_lib/auth.js'
+import { track, logUsage } from './_lib/usage.js'
 
 // route -> { load, auth?, action? }
 const ROUTES = {
@@ -43,6 +44,8 @@ const ROUTES = {
   'send-team-message': { load: () => import('./_handlers/send-team-message.js') },
   'export-songbook':   { load: () => import('./_handlers/export-songbook.js') },
   'support':           { load: () => import('./_handlers/support.js') },
+  'billing/checkout':  { load: () => import('./_handlers/billing.js'), action: 'checkout', auth: true },
+  'billing/portal':    { load: () => import('./_handlers/billing.js'), action: 'portal', auth: true },
 
   // Public calendar feed: calendar/<token>.ics
   'calendar/:token':   { load: () => import('./_handlers/calendar.js') },
@@ -72,11 +75,21 @@ export default async function handler(req, res) {
     req.user = who.user
   }
 
-  try {
+  const started = Date.now()
+  const { tally, run } = track(async () => {
     const mod = await found.route.load()
     return await mod.default(req, res, found.route.action)
+  })
+  try {
+    await run()
   } catch (err) {
     console.error(`api/v1/${path} failed`, err)
     if (!res.headersSent) res.status(500).json({ error: 'Something went wrong. Try again.' })
+  }
+  // One usage row per call (counts only), for the ops console. Calendar feeds are skipped.
+  if (!path.startsWith('calendar/')) {
+    const ua = String(req.headers['user-agent'] || '')
+    const platform = req.headers['x-stafflist-client'] || (/CFNetwork|Darwin|StaffList\//.test(ua) ? 'app' : 'web')
+    await logUsage(req, { route: path, status: res.statusCode, ms: Date.now() - started, tally, platform: String(platform).slice(0, 20) })
   }
 }
