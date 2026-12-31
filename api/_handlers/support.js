@@ -1,8 +1,11 @@
 import { LEGAL } from '../../src/lib/legal.js'
 import { noteEmail } from '../_lib/usage.js'
 
-// Support page forms (Feature Request and Contact Us). Emails the request with Resend, with
-// Reply-To set to the sender so a reply goes straight back to them.
+// Support page forms (Feature Request and Contact Us). Each message goes straight into the ops
+// console's queues (support_submit in the database): Contact Us to the support queue, Feature
+// Request to the feature queue, where the agents prepare replies for a person to approve.
+// If that isn't available, it falls back to emailing the request with Resend, with Reply-To set
+// to the sender so a reply goes straight back to them.
 //
 // Where each form goes (set in Vercel → Settings → Environment Variables):
 //   SUPPORT_FEATURE_EMAIL  Feature Request form
@@ -33,6 +36,24 @@ export default async function handler(req, res) {
   const message = String(body.message || '').trim().slice(0, 5000)
   if (!EMAIL.test(email)) return res.status(400).json({ error: 'email' })
   if (!title || !message) return res.status(400).json({ error: 'missing' })
+
+  // Into the console's queue.
+  const url = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL
+  const anon = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY
+  if (url && anon) {
+    try {
+      const r = await fetch(`${url}/rest/v1/rpc/support_submit`, {
+        method: 'POST',
+        headers: { apikey: anon, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_kind: body.kind, p_email: email, p_title: title, p_message: message, p_signed_in: !!body.signedIn }),
+        signal: AbortSignal.timeout(8000),
+      })
+      if (r.ok) return res.status(200).json({ ok: true })
+      const t = await r.text().catch(() => '')
+      if (/too_many/.test(t)) return res.status(429).json({ error: 'too_many' })
+      if (r.status !== 404) console.error('support_submit', r.status, t.slice(0, 200))
+    } catch (e) { console.error('support_submit', e.message) }
+  }
 
   const resendKey = process.env.RESEND_API_KEY
   const from = process.env.EMAIL_FROM

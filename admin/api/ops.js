@@ -4,6 +4,9 @@ import { runChecks, SERVICES } from './_lib/status.js'
 import { usageRows, saveLimits, checkLimits } from './_lib/limits.js'
 import { runTests, TESTS } from './_lib/tests.js'
 import { stripe, stripeKey, testMode, setupStripe } from './_lib/stripe.js'
+import { draftPending, groupFeatures, reproposeGroup } from './_lib/agents.js'
+import { agentBudget } from './_lib/claude.js'
+import { sendReply } from './_lib/mail.js'
 
 // The ops console's one server function. /api/<route> is rewritten to /api/ops?route=<route>.
 //   GET  config   public Supabase address and key, for the sign-in page (nothing secret)
@@ -28,6 +31,13 @@ import { stripe, stripeKey, testMode, setupStripe } from './_lib/stripe.js'
 //   POST stripe-setup create the Stripe products, prices and webhook (logged)
 //   POST team-billing billing rows for the teams on a People result
 //   POST billing-action  refund the last payment, cancel or resume a subscription (logged)
+//   POST cron-agents  every 5 minutes: draft replies; nightly: group feature requests (cron key)
+//   GET  agents       agent setup, budget and recent runs;  POST agent-budget (logged)
+//   POST inbound-setup  create the Resend webhook for received email (logged)
+//   GET  inbox        support and feature threads;  GET thread (logged)
+//   POST draft-send / draft-discard / redraft / thread-status  (logged)
+//   GET  features     feature groups;  POST feature-run, feature-decide, feature-repropose (logged)
+//   GET  support-report
 
 // A missing database function means the phase 1 database update hasn't been run yet.
 function needsUpdate(error, file = '2026-12-30_ops_phase1.sql') {
@@ -37,6 +47,8 @@ function needsUpdate(error, file = '2026-12-30_ops_phase1.sql') {
   return error
 }
 const P2 = '2026-12-31_ops_phase2.sql'
+const P3 = '2027-01-01_ops_phase3.sql'
+const REPO = 'Pyrotek-90/PresentGO'
 
 async function cronKeyOk(req) {
   const { data } = await db().from('ops_settings').select('value').eq('key', 'cron_key').maybeSingle()
@@ -65,6 +77,13 @@ export default async function handler(req, res) {
       if (!(await cronKeyOk(req))) return res.status(403).json({ error: 'Forbidden' })
       const out = await runChecks()
       return res.json({ ok: true, alerts: out.alerts })
+    }
+    if (route === 'cron-agents' && req.method === 'POST') {
+      if (!(await cronKeyOk(req))) return res.status(403).json({ error: 'Forbidden' })
+      if (!process.env.ANTHROPIC_API_KEY) return res.json({ ok: true, skipped: 'no ANTHROPIC_API_KEY' })
+      const job = req.body?.job === 'features' ? 'features' : 'email'
+      try { return res.json({ ok: true, job, ...(job === 'features' ? await groupFeatures() : await draftPending()) }) }
+      catch (e) { return res.json({ ok: false, job, error: e.message }) }
     }
     if (route === 'cron-limits' && req.method === 'POST') {
       if (!(await cronKeyOk(req))) return res.status(403).json({ error: 'Forbidden' })
@@ -239,6 +258,155 @@ export default async function handler(req, res) {
       }
       await audit(ctx, `billing_${action}`, churchId, { ...detail, testMode: testMode() })
       return res.json({ ok: true, ...detail })
+    }
+
+    if (route === 'agents' && req.method === 'GET') {
+      const [b, { data: secret }, { data: runs, error }] = await Promise.all([
+        agentBudget(ctx.sb),
+        ctx.sb.from('ops_settings').select('value').eq('key', 'resend_inbound_secret').maybeSingle(),
+        ctx.sb.from('agent_runs').select('at, agent, ok, tokens_in, tokens_out, cost_usd, detail').order('at', { ascending: false }).limit(20),
+      ])
+      if (error) throw needsUpdate(error, P3)
+      return res.json({ anthropic: !!process.env.ANTHROPIC_API_KEY, github: !!process.env.GITHUB_TOKEN, inbound: !!secret?.value, budget: b, runs })
+    }
+
+    if (route === 'agent-budget' && req.method === 'POST') {
+      const usd = Number(req.body?.usd)
+      if (!(usd > 0 && usd <= 1000)) return res.status(400).json({ error: 'Enter a budget between $1 and $1,000.' })
+      await ctx.sb.from('ops_settings').upsert({ key: 'agent_budget_usd', value: String(usd) })
+      await audit(ctx, 'change_agent_budget', null, { usd })
+      return res.json({ ok: true })
+    }
+
+    if (route === 'inbound-setup' && req.method === 'POST') {
+      if (!process.env.RESEND_API_KEY) return res.status(400).json({ error: 'RESEND_API_KEY is not set on the ops project.' })
+      const endpoint = 'https://ops.stafflist.app/api/resend-inbound'
+      const H = { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'Content-Type': 'application/json' }
+      const list = await (await fetch('https://api.resend.com/webhooks', { headers: H })).json().catch(() => ({}))
+      for (const w of (list.data || []).filter(w => w.endpoint === endpoint)) await fetch(`https://api.resend.com/webhooks/${w.id}`, { method: 'DELETE', headers: H })
+      const r = await fetch('https://api.resend.com/webhooks', { method: 'POST', headers: H, body: JSON.stringify({ endpoint, events: ['email.received'] }) })
+      const j = await r.json().catch(() => ({}))
+      if (!r.ok || !j.signing_secret) return res.status(502).json({ error: `Resend: ${j.message || r.status}. The API key needs Full access.` })
+      await ctx.sb.from('ops_settings').upsert({ key: 'resend_inbound_secret', value: j.signing_secret })
+      await audit(ctx, 'inbound_setup', null, { webhook: j.id })
+      return res.json({ ok: true })
+    }
+
+    if (route === 'inbox' && req.method === 'GET') {
+      const view = String(req.query.view || 'open')
+      let q = ctx.sb.from('support_threads').select('id, created_at, last_message_at, kind, source, email, name, subject, status, topic, first_reply_at').order('last_message_at', { ascending: false }).limit(200)
+      if (view === 'open') q = q.in('status', ['new', 'drafted'])
+      else if (view !== 'all') q = q.eq('status', view)
+      if (req.query.kind) q = q.eq('kind', String(req.query.kind))
+      const { data, error } = await q
+      if (error) throw needsUpdate(error, P3)
+      const { count: open } = await ctx.sb.from('support_threads').select('id', { count: 'exact', head: true }).in('status', ['new', 'drafted'])
+      return res.json({ threads: data || [], open: open || 0 })
+    }
+
+    if (route === 'thread' && req.method === 'GET') {
+      const id = Number(req.query.id)
+      const [{ data: thread, error }, { data: messages }, { data: drafts }] = await Promise.all([
+        ctx.sb.from('support_threads').select('*').eq('id', id).single(),
+        ctx.sb.from('support_messages').select('id, created_at, direction, from_email, subject, body, sent_by').eq('thread_id', id).order('created_at'),
+        ctx.sb.from('support_drafts').select('*').eq('thread_id', id).order('created_at', { ascending: false }).limit(5),
+      ])
+      if (error) throw needsUpdate(error, P3)
+      const { data: people } = await ctx.sb.rpc('ops_people', { p_query: thread.email })
+      await audit(ctx, 'read_support_thread', String(id))
+      return res.json({ thread, messages: messages || [], drafts: drafts || [], person: (people || []).find(p => (p.email || '').toLowerCase() === thread.email.toLowerCase()) || null })
+    }
+
+    if (route === 'draft-send' && req.method === 'POST') {
+      const { threadId, draftId } = req.body || {}
+      const body = String(req.body?.body || '').trim()
+      if (!body) return res.status(400).json({ error: 'The reply is empty.' })
+      const { data: thread } = await ctx.sb.from('support_threads').select('*').eq('id', threadId).single()
+      if (!thread) return res.status(404).json({ error: 'Thread not found.' })
+      const { data: lastIn } = await ctx.sb.from('support_messages').select('message_id').eq('thread_id', threadId).eq('direction', 'in').order('created_at', { ascending: false }).limit(1).maybeSingle()
+      await sendReply({ sb: ctx.sb, thread, body, by: ctx.email, lastIn })
+      if (draftId) await ctx.sb.from('support_drafts').update({ status: 'sent' }).eq('id', draftId)
+      await audit(ctx, 'send_support_reply', String(threadId), { to: thread.email, edited: req.body?.edited ? true : false })
+      return res.json({ ok: true })
+    }
+
+    if (route === 'draft-discard' && req.method === 'POST') {
+      await ctx.sb.from('support_drafts').update({ status: 'discarded' }).eq('id', req.body?.draftId)
+      await audit(ctx, 'discard_support_draft', String(req.body?.draftId))
+      return res.json({ ok: true })
+    }
+
+    if (route === 'redraft' && req.method === 'POST') {
+      const threadId = Number(req.body?.threadId)
+      await ctx.sb.from('support_drafts').update({ status: 'discarded' }).eq('thread_id', threadId).eq('status', 'pending')
+      await ctx.sb.from('support_threads').update({ status: 'new' }).eq('id', threadId)
+      const out = await draftPending({ threadId, limit: 1 })
+      await audit(ctx, 'redraft_support_reply', String(threadId))
+      if (out.stopped) return res.status(400).json({ error: out.stopped })
+      return res.json(out)
+    }
+
+    if (route === 'thread-status' && req.method === 'POST') {
+      const status = ['closed', 'drafted', 'replied'].includes(req.body?.status) ? req.body.status : 'closed'
+      await ctx.sb.from('support_threads').update({ status }).eq('id', req.body?.threadId)
+      await audit(ctx, `thread_${status}`, String(req.body?.threadId))
+      return res.json({ ok: true })
+    }
+
+    if (route === 'features' && req.method === 'GET') {
+      const [{ data: groups, error }, { data: threads }, { count: waiting }] = await Promise.all([
+        ctx.sb.from('feature_groups').select('*').order('request_count', { ascending: false }).limit(200),
+        ctx.sb.from('support_threads').select('id, created_at, subject, feature_group_id, source').eq('kind', 'feature').not('feature_group_id', 'is', null).order('created_at', { ascending: false }).limit(1000),
+        ctx.sb.from('support_threads').select('id', { count: 'exact', head: true }).eq('kind', 'feature').is('grouped_at', null),
+      ])
+      if (error) throw needsUpdate(error, P3)
+      return res.json({ groups: groups || [], threads: threads || [], waiting: waiting || 0 })
+    }
+
+    if (route === 'feature-run' && req.method === 'POST') {
+      const out = await groupFeatures()
+      await audit(ctx, 'run_feature_agent', null, out)
+      return res.json(out)
+    }
+
+    if (route === 'feature-repropose' && req.method === 'POST') {
+      await reproposeGroup(req.body?.id)
+      await audit(ctx, 'repropose_feature', String(req.body?.id))
+      return res.json({ ok: true })
+    }
+
+    if (route === 'feature-decide' && req.method === 'POST') {
+      const { id, action } = req.body || {}
+      const status = { approve: 'approved', decline: 'declined', reopen: 'open', done: 'done' }[action]
+      if (!status) return res.status(400).json({ error: 'Unknown action.' })
+      const { data: g } = await ctx.sb.from('feature_groups').select('*').eq('id', id).single()
+      if (!g) return res.status(404).json({ error: 'Not found.' })
+      let github_url = g.github_url
+      if (action === 'approve' && !github_url) {
+        if (!process.env.GITHUB_TOKEN) return res.status(400).json({ error: 'Add GITHUB_TOKEN to the ops project to open GitHub issues.' })
+        // Counts and the summary only: no customer names, emails or message text go to GitHub.
+        const r = await fetch(`https://api.github.com/repos/${REPO}/issues`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${process.env.GITHUB_TOKEN}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title: g.title,
+            body: `**Requested by ${g.request_count} ${g.request_count === 1 ? 'person' : 'people'}** (feature requests in the ops console, group #${g.id}).\n\n${g.summary || ''}\n\n### Proposal${g.effort ? ` (size ${g.effort})` : ''}\n\n${g.proposal || 'No proposal yet.'}\n\n---\nApproved by ${ctx.email} in ops.stafflist.app.`,
+            labels: ['feature request'],
+          }),
+        })
+        const j = await r.json().catch(() => ({}))
+        if (!r.ok) return res.status(502).json({ error: `GitHub: ${j.message || r.status}` })
+        github_url = j.html_url
+      }
+      await ctx.sb.from('feature_groups').update({ status, github_url, decided_by: ctx.email, decided_at: new Date().toISOString() }).eq('id', id)
+      await audit(ctx, `feature_${action}`, String(id), { github_url })
+      return res.json({ ok: true, github_url })
+    }
+
+    if (route === 'support-report' && req.method === 'GET') {
+      const { data, error } = await ctx.sb.rpc('ops_support_report')
+      if (error) throw needsUpdate(error, P3)
+      return res.json(data)
     }
 
     if (route === 'sign-out' && req.method === 'POST') {

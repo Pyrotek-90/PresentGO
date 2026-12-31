@@ -17,6 +17,8 @@ import Tests from './pages/Tests'
 import Knowledge from './pages/Knowledge'
 import Payments from './pages/Payments'
 import Privacy from './pages/Privacy'
+import EmailAgent from './pages/EmailAgent'
+import FeatureAgent from './pages/FeatureAgent'
 
 const IDLE_MINUTES = 30
 
@@ -33,8 +35,8 @@ export const PAGES = [
   { id: 'tests', label: 'Tests', icon: FlaskConical, about: 'Run the smoke checks and see pass or fail, with history.' },
   { id: 'knowledge', label: 'Knowledge base', icon: BookOpen, about: 'Use-case articles, shared with the Support page and the email agent.' },
   { id: 'privacy', label: 'Privacy requests', icon: Lock, about: 'Requests to delete, copy or correct data, with the 30-day due date.' },
-  { id: 'email', label: 'Email agent', icon: Mail, phase: 3, about: 'Support emails with drafted replies; you edit, approve and send.' },
-  { id: 'features', label: 'Feature agent', icon: Lightbulb, phase: 3, about: 'Feature requests grouped, with proposed solutions and pull requests for your review.' },
+  { id: 'email', label: 'Email agent', icon: Mail, about: 'Support emails and form messages with drafted replies; you edit, approve and send.' },
+  { id: 'features', label: 'Feature agent', icon: Lightbulb, about: 'Feature requests grouped by theme, with proposed solutions; approving opens a GitHub issue.' },
   { id: 'audit', label: 'Audit log', icon: ScrollText },
 ]
 
@@ -144,6 +146,8 @@ export default function App() {
         {current.id === 'tests' && <Tests />}
         {current.id === 'knowledge' && <Knowledge />}
         {current.id === 'privacy' && <Privacy />}
+        {current.id === 'email' && <EmailAgent />}
+        {current.id === 'features' && <FeatureAgent />}
         {current.phase && <Placeholder page={current} />}
       </main>
     </div>

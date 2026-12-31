@@ -13,7 +13,7 @@ export default function Overview({ me }) {
   return (
     <div className="page">
       <h1>Overview</h1>
-      <p className="muted">Phases 0, 1 and 2 are in place: sign-in, the allow list, the audit log, and the pages below. The agents arrive in phase 3.</p>
+      <p className="muted">All phases are in place: sign-in, the allow list, the audit log, reports, payments and the two agents.</p>
       <section className="card"><h2>Ready</h2><ul className="plain">{ready.map(p => <li key={p.id}><a href={`#${p.id}`}><p.icon size={14} /> {p.label}</a></li>)}</ul></section>
       <section className="card">
         <h2>Your access</h2>

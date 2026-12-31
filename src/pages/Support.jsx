@@ -6,8 +6,8 @@ import PublicLayout from '../components/PublicLayout'
 import { useAuth } from '../contexts/AuthContext'
 import { LEGAL } from '../lib/legal'
 
-// Public Support page: FAQ, Feature Request and Contact Us. The two forms post to
-// /api/support, which emails them (addresses are set in Vercel; see api/support.js).
+// Public Support page: guides, FAQ, Feature Request and Contact Us. The two forms post to
+// /api/support, which files them in the ops console's support and feature queues.
 
 const FAQ = [
   ['How do I import my songs?',
@@ -70,6 +70,7 @@ function SupportForm({ kind, id, icon: Icon, title, intro, titleLabel, titleHint
       const { error: code } = await r.json().catch(() => ({}))
       setError(code === 'email' ? 'Please check your email address.'
         : code === 'missing' ? 'Please add a title and a message.'
+        : code === 'too_many' ? 'You’ve sent several messages in the last hour. Please try again a little later.'
         : 'We couldn’t send this right now.')
       setState('error')
     } catch {

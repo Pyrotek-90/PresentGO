@@ -43,3 +43,19 @@ Every sign-in, sign-out, denied attempt and action is written to `admin_audit`.
 2. Add `STRIPE_SECRET_KEY` to both Vercel projects and redeploy both.
 3. In the console, Payments → Set up Stripe products and webhook.
 4. Knowledge base articles live in `content/kb/*.md` (shown on stafflist.app/support too).
+
+## Phase 3 setup (agents)
+
+1. Run `supabase/migrations/2027-01-01_ops_phase3.sql` in the Supabase SQL Editor.
+2. Ops project environment variables: `ANTHROPIC_API_KEY` (the agents' drafts), `GITHUB_TOKEN`
+   (a fine-grained token for Pyrotek-90/PresentGO with Issues: read and write). Redeploy.
+3. Console → Email agent → Set up receiving (creates the Resend webhook for received email).
+4. Google Workspace: add the aliases support@ and feature@, and forward each to its Resend
+   receiving address (support@ / feature@ at the .resend.app domain in Resend → Emails → Receiving).
+   Gmail's forwarding confirmation arrives in the Email agent queue.
+
+- `api/resend-inbound.js` — received email: files each message under its thread.
+- `api/_lib/agents.js` — the email agent (drafts, every 5 minutes) and the feature agent (nightly).
+- `api/_lib/claude.js` — Claude calls with the monthly agent budget ($25 unless changed).
+- `api/_lib/mail.js` — replies, sent from support@ or feature@; Resend signature checks.
+- `api/_lib/kb-data.js` — generated from `content/kb` by `scripts/build-kb.mjs` on each build.

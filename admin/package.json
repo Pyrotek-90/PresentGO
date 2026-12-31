@@ -6,7 +6,7 @@
   "description": "StaffList ops console (ops.stafflist.app). Owner-only; see docs in supabase/migrations/2026-12-30_ops_console.sql.",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "(node ../scripts/build-kb.mjs || echo \"knowledge base copy skipped\") && vite build",
     "preview": "vite preview"
   },
   "dependencies": {

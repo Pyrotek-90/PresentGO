@@ -20,7 +20,9 @@ export default function Reports() {
   const [err, setErr] = useState(null)
   const [mail, setMail] = useState(null)
   const [usage, setUsage] = useState(null)
+  const [sup, setSup] = useState(null)
   useEffect(() => {
+    api('support-report').then(setSup).catch(e => setSup({ error: e.message }))
     api('usage').then(setUsage).catch(e => setUsage({ error: e.message }))
     api('reports').then(setR).catch(e => setErr(e.message))
     api('email-delivery').then(setMail).catch(e => setMail({ unavailable: e.message }))
@@ -38,7 +40,7 @@ export default function Reports() {
       <h1>Reports</h1>
       <p className="muted">Counts and dates only, never the words of anyone's songs, sets or messages.</p>
       <nav className="toc">
-        {['First-week progress', 'Retention', 'At-risk teams', 'Upgrade candidates', 'Weekly activity', 'Imports', 'Terms agreement', 'Email delivery', 'Feature use', 'Errors and slow functions', 'Devices and versions', 'App crashes'].map(t =>
+        {['First-week progress', 'Retention', 'At-risk teams', 'Upgrade candidates', 'Weekly activity', 'Imports', 'Terms agreement', 'Email delivery', 'Feature use', 'Errors and slow functions', 'Devices and versions', 'App crashes', 'Support'].map(t =>
           <a key={t} href={`#reports`} onClick={e => { e.preventDefault(); document.getElementById(t)?.scrollIntoView({ behavior: 'smooth' }) }}>{t}</a>)}
       </nav>
 
@@ -156,6 +158,21 @@ export default function Reports() {
         <h2>App crashes</h2>
         <p>Crash reports from TestFlight and the App Store are collected by Apple. Open them in App Store Connect under <b>TestFlight → Crashes</b>, or in Xcode under <b>Window → Organizer → Crashes</b>.</p>
         <p><a className="link" href="https://appstoreconnect.apple.com/apps" target="_blank" rel="noreferrer">Open App Store Connect ↗</a></p>
+      </section>
+      <section className="card" id="Support">
+        <h2>Support</h2>
+        {!sup && <Loading />}
+        {sup?.error && <p className="note error">{sup.error}</p>}
+        {sup && !sup.error && <>
+          <p className="muted small">{sup.open} conversations waiting for you · agents spent ${Number(sup.agent_cost_month).toFixed(2)} this month.</p>
+          <Bars items={sup.weekly.map(w => ({ label: new Date(w.week + 'T12:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' }), value: Number(w.support) + Number(w.feature) }))} height={110} />
+          <table><thead><tr><th>Week of</th><th className="r">Support</th><th className="r">Feature requests</th><th className="r">Time to first reply (middle)</th></tr></thead>
+            <tbody>{[...sup.weekly].reverse().slice(0, 6).map(w => <tr key={w.week}><td>{new Date(w.week + 'T12:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</td><td className="r">{w.support}</td><td className="r">{w.feature}</td><td className="r">{w.median_reply_hours == null ? '—' : `${w.median_reply_hours} h`}</td></tr>)}</tbody></table>
+          <div className="grid3" style={{ marginTop: 12 }}>
+            <div><h2>Top topics, 90 days</h2>{sup.topics.length ? <ul className="plain">{sup.topics.slice(0, 8).map(t => <li key={t.topic}>{t.topic} <span className="muted">· {t.n}</span></li>)}</ul> : <p className="muted small">None yet.</p>}</div>
+            <div><h2>Guides used in replies</h2>{sup.articles.length ? <ul className="plain">{sup.articles.slice(0, 8).map(a => <li key={a.slug}>{a.slug} <span className="muted">· {a.n}</span></li>)}</ul> : <p className="muted small">None yet.</p>}</div>
+          </div>
+        </>}
       </section>
     </div>
   )
