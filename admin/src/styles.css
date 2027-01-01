@@ -40,6 +40,8 @@ button.ghost:hover { color: var(--text); }
 .side nav a:hover { background: #202020; color: var(--text); }
 .side nav a.on { background: rgba(14,116,144,.18); color: var(--text); }
 .side nav a span { flex: 1; }
+.side nav .navgroup { margin: 14px 8px 4px; font-size: 10.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); opacity: .75; }
+.grid4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-bottom: 14px; }
 .side nav em { font-style: normal; font-size: 10px; color: var(--muted); border: 1px solid var(--border); border-radius: 6px; padding: 0 5px; }
 .who { border-top: 1px solid var(--border); padding: 12px 8px 0; display: flex; flex-direction: column; gap: 6px; }
 .who p { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -60,7 +62,9 @@ th { color: var(--muted); font-weight: 600; font-size: 12px; }
   .shell { flex-direction: column; }
   .side { width: auto; flex-direction: row; flex-wrap: wrap; align-items: center; padding: 10px; }
   .side nav { flex-direction: row; overflow-x: auto; }
-  .side nav span, .side nav em { display: none; }
+  .side nav span, .side nav .navgroup { margin: 14px 8px 4px; font-size: 10.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); opacity: .75; }
+.grid4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-bottom: 14px; }
+.side nav em { display: none; }
   .who { border: 0; padding: 0; }
   .page { padding: 20px 16px; }
 }

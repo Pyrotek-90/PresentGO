@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import {
   LayoutDashboard, Gauge, BookOpen, FlaskConical, Mail, Lightbulb, Activity, Users, TrendingUp,
   ScrollText, Home, LogOut, Loader2, ShieldCheck, ShieldAlert, BarChart3, CreditCard, Lock, Wallet, Network,
@@ -6,7 +6,6 @@ import {
 import { supa, api } from './ops'
 import Overview from './pages/Overview'
 import AuditLog from './pages/AuditLog'
-import Placeholder from './pages/Placeholder'
 import Dashboard from './pages/Dashboard'
 import Reports from './pages/Reports'
 import People from './pages/People'
@@ -24,24 +23,26 @@ import Architecture from './pages/Architecture'
 
 const IDLE_MINUTES = 30
 
-// The nine pages of the plan, plus Overview and the audit log. Phase = when each is built.
+// Sidebar pages, in four groups (Overview sits above them).
+export const GROUPS = ['Customers', 'Support', 'Money', 'System']
+
 export const PAGES = [
   { id: 'overview', label: 'Overview', icon: Home },
-  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, about: 'People and teams by plan (Free, Solo, Pro, Ultimate); sign-ups, upgrades and cancellations per day, month, quarter and year.' },
-  { id: 'reports', label: 'Reports', icon: BarChart3, about: 'First-week progress, retention, at-risk teams, upgrade candidates, weekly activity, imports, Terms agreement and email delivery.' },
-  { id: 'people', label: 'People', icon: Users, about: 'Find anyone by email or name: teams, plan, songs, sets, storage, devices, last seen; refund or cancel a Stripe subscription.' },
-  { id: 'status', label: 'Status', icon: Activity, about: 'Website, database, email, AI and file storage, checked every 5 minutes, with history and email alerts when one goes down.' },
-  { id: 'payments', label: 'Payments', icon: CreditCard, about: 'Stripe subscriptions: revenue, upgrades and cancellations, failed payments and refunds, revenue per team and profit per plan.' },
-  { id: 'costs', label: 'Operational costs', icon: Wallet, about: 'What each service costs to run StaffList: Vercel, Supabase, Resend, Cloudflare, Google Workspace, Apple, AI and Stripe fees, against revenue.' },
-  { id: 'limits', label: 'Limits', icon: Gauge, about: "Each service's use against its plan limit: Supabase, Resend, Anthropic AI, YouTube. Warnings at 80% and 95%." },
-  { id: 'trends', label: 'Trends', icon: TrendingUp, about: 'By plan: songs, sets, storage, and each AI feature for Pro and Ultimate.' },
-  { id: 'tests', label: 'Tests', icon: FlaskConical, about: 'Run the smoke checks and see pass or fail, with history.' },
-  { id: 'architecture', label: 'Architecture', icon: Network, about: 'Tech stack, conceptual and solution architecture, and the top use cases traced through the system.' },
-  { id: 'knowledge', label: 'Knowledge base', icon: BookOpen, about: 'Use-case articles, shared with the Support page and the email agent.' },
-  { id: 'privacy', label: 'Privacy requests', icon: Lock, about: 'Requests to delete, copy or correct data, with the 30-day due date.' },
-  { id: 'email', label: 'Email agent', icon: Mail, about: 'Support emails and form messages with drafted replies; you edit, approve and send.' },
-  { id: 'features', label: 'Feature agent', icon: Lightbulb, about: 'Feature requests grouped by theme, with proposed solutions; approving opens a GitHub issue.' },
-  { id: 'audit', label: 'Audit log', icon: ScrollText },
+  { id: 'dashboard', group: 'Customers', label: 'Dashboard', icon: LayoutDashboard, about: 'People and teams by plan (Free, Solo, Pro, Ultimate); sign-ups, upgrades and cancellations per day, month, quarter and year.' },
+  { id: 'reports', group: 'Customers', label: 'Reports', icon: BarChart3, about: 'First-week progress, retention, at-risk teams, upgrade candidates, weekly activity, imports, Terms agreement and email delivery.' },
+  { id: 'people', group: 'Customers', label: 'People', icon: Users, about: 'Find anyone by email or name: teams, plan, songs, sets, storage, devices, last seen; refund or cancel a Stripe subscription.' },
+  { id: 'trends', group: 'Customers', label: 'Trends', icon: TrendingUp, about: 'By plan: songs, sets, storage, and each AI feature for Pro and Ultimate.' },
+  { id: 'email', group: 'Support', label: 'Email agent', icon: Mail, about: 'Support emails and form messages with drafted replies; you edit, approve and send.' },
+  { id: 'features', group: 'Support', label: 'Feature agent', icon: Lightbulb, about: 'Feature requests grouped by theme, with proposed solutions; approving opens a GitHub issue.' },
+  { id: 'knowledge', group: 'Support', label: 'Knowledge base', icon: BookOpen, about: 'Use-case articles, shared with the Support page and the email agent.' },
+  { id: 'privacy', group: 'Support', label: 'Privacy requests', icon: Lock, about: 'Requests to delete, copy or correct data, with the 30-day due date.' },
+  { id: 'payments', group: 'Money', label: 'Payments', icon: CreditCard, about: 'Stripe subscriptions: revenue, upgrades and cancellations, failed payments and refunds, revenue per team and profit per plan.' },
+  { id: 'costs', group: 'Money', label: 'Operational costs', icon: Wallet, about: 'What each service costs to run StaffList: Vercel, Supabase, Resend, Cloudflare, Google Workspace, Apple, AI and Stripe fees, against revenue.' },
+  { id: 'status', group: 'System', label: 'Status', icon: Activity, about: 'Website, database, email, AI and file storage, checked every 5 minutes, with history and email alerts when one goes down.' },
+  { id: 'limits', group: 'System', label: 'Limits', icon: Gauge, about: "Each service's use against its plan limit: Supabase, Resend, Anthropic AI, YouTube. Warnings at 80% and 95%." },
+  { id: 'tests', group: 'System', label: 'Tests', icon: FlaskConical, about: 'Run the smoke checks and see pass or fail, with history.' },
+  { id: 'architecture', group: 'System', label: 'Architecture', icon: Network, about: 'Tech stack, conceptual and solution architecture, and the top use cases traced through the system.' },
+  { id: 'audit', group: 'System', label: 'Audit log', icon: ScrollText },
 ]
 
 export default function App() {
@@ -124,11 +125,13 @@ export default function App() {
       <aside className="side">
         <div className="brand">StaffList <span>Ops</span></div>
         <nav>
-          {PAGES.map(p => (
-            <a key={p.id} href={`#${p.id}`} className={p.id === current.id ? 'on' : ''}>
-              <p.icon size={16} /> <span>{p.label}</span>
-              {p.phase && <em>P{p.phase}</em>}
-            </a>
+          {PAGES.map((p, i) => (
+            <Fragment key={p.id}>
+              {p.group && p.group !== PAGES[i - 1]?.group && <h6 className="navgroup">{p.group}</h6>}
+              <a href={`#${p.id}`} className={p.id === current.id ? 'on' : ''}>
+                <p.icon size={16} /> <span>{p.label}</span>
+              </a>
+            </Fragment>
           ))}
         </nav>
         <div className="who">
@@ -154,7 +157,6 @@ export default function App() {
         {current.id === 'privacy' && <Privacy />}
         {current.id === 'email' && <EmailAgent />}
         {current.id === 'features' && <FeatureAgent />}
-        {current.phase && <Placeholder page={current} />}
       </main>
     </div>
   )
