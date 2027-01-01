@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Plus, Pencil, Trash2, Loader2, ExternalLink } from 'lucide-react'
 import { api } from '../ops'
 import { Loading, day } from '../ui'
+import AiCredits from '../components/AiCredits'
 
 const usd = n => `${Number(n) < 0 ? '−' : ''}$${Math.abs(Number(n || 0)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const STATUS = { active: 'Active', planned: 'Planned', stopped: 'Stopped' }
@@ -42,6 +43,7 @@ export default function Costs() {
   const [edit, setEdit] = useState(null)
   const [busy, setBusy] = useState(false)
   const [fee, setFee] = useState(null)
+  const [which, setWhich] = useState('this')
   const load = () => api('costs').then(x => { setD(x); setFee(x.stripeFee) }).catch(e => setErr(e.message))
   useEffect(() => { load() }, [])
   const post = async (route, body, after = () => setEdit(null)) => {
@@ -60,9 +62,13 @@ export default function Costs() {
   const total = fixedMonth + usageMonth
   const plannedMonth = planned.reduce((a, r) => a + monthly(r, d.usage), 0)
   const soon = d.rows.filter(r => r.status === 'active' && r.renews_on && (Date.parse(r.renews_on) - Date.now()) < 60 * 864e5 && Date.parse(r.renews_on) > Date.now() - 864e5)
-  const byService = Object.entries(active.reduce((m, r) => ({ ...m, [r.service]: (m[r.service] || 0) + monthly(r, d.usage) }), {}))
-    .sort((a, b) => b[1] - a[1]).map(([label, v]) => ({ label, value: Math.round(v * 100) / 100 }))
   const month = new Date(d.monthStart).toLocaleDateString(undefined, { month: 'long', timeZone: 'UTC' })
+  const lastMonth = d.lastMonth ? new Date(`${d.lastMonth}-01T00:00:00Z`).toLocaleDateString(undefined, { month: 'long', timeZone: 'UTC' }) : 'Last month'
+  // This month uses usage so far; last month uses the whole month's usage. Fixed rows are today's list.
+  const chartUsage = which === 'last' ? (d.usageLast || {}) : d.usage
+  const byService = Object.entries(active.reduce((m, r) => ({ ...m, [r.service]: (m[r.service] || 0) + monthly(r, chartUsage) }), {}))
+    .sort((a, b) => b[1] - a[1]).map(([label, v]) => ({ label, value: Math.round(v * 100) / 100 }))
+  const chartTotal = byService.reduce((a, b) => a + b.value, 0)
 
   const table = rows => (
     <table><thead><tr><th>Service</th><th>Plan</th><th className="r">Price</th><th className="r">Per month</th><th>Renews</th><th></th></tr></thead>
@@ -99,15 +105,26 @@ export default function Costs() {
 
       {soon.length > 0 && <p className="note warn">Renewing in the next 60 days: {soon.map(r => `${r.service} on ${day(r.renews_on)} (${usd(r.amount_usd)})`).join(', ')}.</p>}
 
-      {byService.some(b => b.value > 0) && (
-        <section className="card">
-          <h2>Per month by service</h2>
+      <section className="card">
+        <div className="row"><h2>Per month by service</h2>
+          <div className="seg">
+            <button className={which === 'this' ? 'on' : ''} onClick={() => setWhich('this')}>{month} (so far)</button>
+            <button className={which === 'last' ? 'on' : ''} onClick={() => setWhich('last')}>{lastMonth}</button>
+          </div>
+        </div>
+        {byService.some(b => b.value > 0) ? (
           <div className="hbars">{byService.filter(b => b.value > 0).map(b => (
             <div key={b.label} className="hbar"><span>{b.label}</span>
-              <div><i style={{ width: `${(b.value / byService[0].value) * 100}%` }} /></div><b>{usd(b.value)}</b></div>))}</div>
-          <p className="muted small">Free services aren’t shown.</p>
-        </section>
-      )}
+              <div><i style={{ width: `${(b.value / byService[0].value) * 100}%` }} /></div><b>{usd(b.value)}</b></div>))}
+            <div className="hbar total"><span>Total</span><div /><b>{usd(chartTotal)}</b></div>
+          </div>
+        ) : <p className="muted small">Nothing to show.</p>}
+        <p className="muted small">Free services aren’t shown. {which === 'last'
+          ? `AI and Stripe fees are ${lastMonth}'s actual use; fixed prices are your current list, so a service you added or stopped since then isn't reflected.`
+          : 'AI and Stripe fees are this month so far.'}</p>
+      </section>
+
+      <AiCredits />
 
       <section className="card flush"><h2 className="pad">Active</h2>{table(active)}</section>
       {planned.length > 0 && <section className="card flush"><h2 className="pad">Planned</h2><p className="muted small pad">Not counted in the totals until you mark them active.</p>{table(planned)}</section>}

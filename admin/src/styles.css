@@ -191,3 +191,15 @@ h2.section-title { margin: 8px 0 0; font-size: 18px; }
 .planrow select, .planrow input { background: #141414; color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; font: inherit; font-size: 13px; }
 .planrow label { display: inline-flex; align-items: center; gap: 6px; }
 .planrow .note-in { flex: 1; min-width: 180px; }
+
+/* Operational costs: AI credits and month tabs */
+a.btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border); color: var(--text); text-decoration: none; font-size: 13px; }
+a.btn:hover { background: #1e1e1e; }
+.card h3 { font-size: 13px; font-weight: 600; margin: 18px 0 8px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.hbar.total { border-top: 1px solid var(--border); padding-top: 8px; }
+.hbar.total div { background: none; }
+details.help { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 10px; }
+details.help summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+details.help ol { padding-left: 20px; line-height: 1.6; }
+details.help a, .card p a { color: var(--accent); }
+@media (max-width: 720px) { .hbar { grid-template-columns: 110px 1fr 70px; } }

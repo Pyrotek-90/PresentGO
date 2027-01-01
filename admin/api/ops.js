@@ -41,6 +41,8 @@ import { sendReply } from './_lib/mail.js'
 //   GET  support-report
 //   GET  costs        operational costs: fixed rows plus this month's usage costs;  POST cost-save,
 //                     cost-delete, stripe-fee (logged)
+//   GET  ai-credits   Claude API spending by month and day, credit log, balance estimate;
+//                     POST ai-credit-save, ai-credit-delete (logged)
 
 // A missing database function means the phase 1 database update hasn't been run yet.
 function needsUpdate(error, file = '2026-12-30_ops_phase1.sql') {
@@ -53,6 +55,7 @@ const P2 = '2026-12-31_ops_phase2.sql'
 const P3 = '2027-01-01_ops_phase3.sql'
 const REPO = 'Pyrotek-90/PresentGO'
 const PC = '2027-01-01_ops_costs.sql'
+const PA = '2027-01-01_ops_ai_credits.sql'
 
 async function cronKeyOk(req) {
   const { data } = await db().from('ops_settings').select('value').eq('key', 'cron_key').maybeSingle()
@@ -443,6 +446,13 @@ export default async function handler(req, res) {
         ctx.sb.from('church_billing').select('amount_cents, interval').in('status', ['active', 'trialing', 'past_due']),
         ctx.sb.from('ops_settings').select('value').eq('key', 'stripe_fee').maybeSingle(),
       ])
+      // Last month, for the "Last month" tab: AI from the monthly spending summary, Stripe fees from paid invoices.
+      const lastStart = new Date(monthStart); lastStart.setUTCMonth(lastStart.getUTCMonth() - 1)
+      const lastKey = lastStart.toISOString().slice(0, 7)
+      const [{ data: spend }, { data: paidLast }] = await Promise.all([
+        ctx.sb.rpc('ops_ai_spend', { p_in: L.ai_price_in, p_out: L.ai_price_out }),
+        ctx.sb.from('billing_events').select('amount_cents').eq('type', 'invoice.paid').gte('at', lastStart.toISOString()).lt('at', monthStart),
+      ])
       let stripeFee = { pct: 2.9, fixed: 0.30 }
       try { if (fee?.value) stripeFee = { ...stripeFee, ...JSON.parse(fee.value) } } catch { /* default */ }
       const paidCents = (paid || []).reduce((a, r) => a + (r.amount_cents || 0), 0)
@@ -451,8 +461,48 @@ export default async function handler(req, res) {
         anthropic_agents: (runs || []).reduce((a, r) => a + Number(r.cost_usd || 0), 0),
         stripe: (paidCents / 100) * stripeFee.pct / 100 + (paid || []).length * stripeFee.fixed,
       }
+      const lm = (spend?.months || []).find(m => m.m === lastKey) || {}
+      const paidLastCents = (paidLast || []).reduce((a, r) => a + (r.amount_cents || 0), 0)
+      const usageLast = {
+        anthropic_app: Number(lm.app || 0),
+        anthropic_agents: Number(lm.agents || 0),
+        stripe: (paidLastCents / 100) * stripeFee.pct / 100 + (paidLast || []).length * stripeFee.fixed,
+      }
       const mrr = (active || []).reduce((a, b) => a + (b.interval === 'year' ? (b.amount_cents || 0) / 12 : (b.amount_cents || 0)), 0) / 100
-      return res.json({ rows: rows || [], usage, stripeFee, payments: (paid || []).length, mrr, monthStart })
+      return res.json({ rows: rows || [], usage, usageLast, lastMonth: lastKey, stripeFee, payments: (paid || []).length, mrr, monthStart })
+    }
+
+    if (route === 'ai-credits' && req.method === 'GET') {
+      const L = await loadLimits(ctx.sb)
+      const [{ data: spend, error: e1 }, { data: log, error: e2 }, b] = await Promise.all([
+        ctx.sb.rpc('ops_ai_spend', { p_in: L.ai_price_in, p_out: L.ai_price_out }),
+        ctx.sb.from('ops_ai_credits').select('*').order('day', { ascending: false }).order('id', { ascending: false }),
+        agentBudget(ctx.sb),
+      ])
+      if (e1) throw needsUpdate(e1, PA)
+      if (e2) throw needsUpdate(e2, PA)
+      return res.json({ ...spend, log: log || [], appBudget: L.ai_budget_usd, agentBudget: b.budget, priceIn: L.ai_price_in, priceOut: L.ai_price_out,
+        keys: { ops: !!process.env.ANTHROPIC_API_KEY } })
+    }
+
+    if (route === 'ai-credit-save' && req.method === 'POST') {
+      const r = req.body || {}
+      const row = { day: /^\d{4}-\d{2}-\d{2}$/.test(r.day || '') ? r.day : null, kind: r.kind === 'balance' ? 'balance' : 'purchase',
+        amount_usd: Number(r.amount_usd), note: String(r.note || '').slice(0, 200) || null, created_by: ctx.email }
+      if (!row.day) return res.status(400).json({ error: 'Pick a date.' })
+      if (!(row.amount_usd >= 0 && row.amount_usd <= 100000)) return res.status(400).json({ error: 'Enter an amount in dollars.' })
+      const { error } = await ctx.sb.from('ops_ai_credits').insert(row)
+      if (error) throw needsUpdate(error, PA)
+      await audit(ctx, 'ai_credit_add', null, { kind: row.kind, day: row.day, usd: row.amount_usd })
+      return res.json({ ok: true })
+    }
+
+    if (route === 'ai-credit-delete' && req.method === 'POST') {
+      const id = Number(req.body?.id)
+      const { error } = await ctx.sb.from('ops_ai_credits').delete().eq('id', id)
+      if (error) throw error
+      await audit(ctx, 'ai_credit_delete', null, { id })
+      return res.json({ ok: true })
     }
 
     if (route === 'cost-save' && req.method === 'POST') {
