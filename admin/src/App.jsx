@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import {
   LayoutDashboard, Gauge, BookOpen, FlaskConical, Mail, Lightbulb, Activity, Users, TrendingUp,
   ScrollText, Home, LogOut, Loader2, ShieldCheck, ShieldAlert, BarChart3, CreditCard, Lock, Wallet, Network,
+  Menu, X,
 } from 'lucide-react'
 import { supa, api } from './ops'
 import Overview from './pages/Overview'
@@ -50,6 +51,7 @@ export default function App() {
   const [me, setMe] = useState(null)
   const [msg, setMsg] = useState(null)
   const [page, setPage] = useState(() => (location.hash.slice(1) || 'overview'))
+  const [menuOpen, setMenuOpen] = useState(false)
 
   const check = useCallback(async () => {
     setState('checking')
@@ -122,9 +124,13 @@ export default function App() {
   const current = PAGES.find(p => p.id === page) || PAGES[0]
   return (
     <div className="shell">
-      <aside className="side">
-        <div className="brand">StaffList <span>Ops</span></div>
-        <nav>
+      <aside className={`side${menuOpen ? ' open' : ''}`}>
+        <div className="topbar">
+          <div className="brand">StaffList <span>Ops</span></div>
+          <span className="here">{current.label}</span>
+          <button className="ghost menubtn" onClick={() => setMenuOpen(o => !o)} aria-expanded={menuOpen} aria-label="Menu">{menuOpen ? <X size={18} /> : <Menu size={18} />}</button>
+        </div>
+        <nav onClick={e => { if (e.target.closest('a')) setMenuOpen(false) }}>
           {PAGES.map((p, i) => (
             <Fragment key={p.id}>
               {p.group && p.group !== PAGES[i - 1]?.group && <h6 className="navgroup">{p.group}</h6>}
@@ -145,7 +151,7 @@ export default function App() {
         {current.id === 'audit' && <AuditLog />}
         {current.id === 'dashboard' && <Dashboard />}
         {current.id === 'reports' && <Reports />}
-        {current.id === 'people' && <People />}
+        {current.id === 'people' && <People me={me} />}
         {current.id === 'status' && <Status />}
         {current.id === 'payments' && <Payments />}
         {current.id === 'costs' && <Costs />}

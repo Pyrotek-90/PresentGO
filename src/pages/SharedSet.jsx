@@ -10,8 +10,9 @@ import { formatLyrics } from '../lib/lyricFormatter'
 // people in the room to follow on their phones when there's no TV or Wi-Fi to mirror. The link
 // works only on the day of the set (shared_set in the database checks it).
 
-const SIZE_KEY = 'stafflist.sharedTextSize'
-const SIZES = ['text-lg', 'text-xl', 'text-2xl', 'text-3xl', 'text-4xl']
+const SIZE_KEY = 'stafflist.sharedTextSize.v2'  // v2: text-base added as the smallest step
+const SIZES = ['text-base', 'text-lg', 'text-xl', 'text-2xl', 'text-3xl', 'text-4xl']
+const DEFAULT_SIZE = 1  // text-lg
 
 // A song's slides grouped into sections: [{ label, lines }].
 function sectionsOf(song) {
@@ -38,7 +39,7 @@ export default function SharedSet() {
   const [set, setSet] = useState(null)
   const [state, setState] = useState('loading')     // loading | ready | ended | error
   const [index, setIndex] = useState(0)
-  const [size, setSize] = useState(() => { try { const n = Number(localStorage.getItem(SIZE_KEY)); return Number.isInteger(n) && n >= 0 && n < SIZES.length ? n : 2 } catch { return 2 } })
+  const [size, setSize] = useState(() => { try { const raw = localStorage.getItem(SIZE_KEY); const n = raw === null ? NaN : Number(raw); return Number.isInteger(n) && n >= 0 && n < SIZES.length ? n : DEFAULT_SIZE } catch { return DEFAULT_SIZE } })
   const topRef = useRef(null)
 
   const load = useCallback(async (quiet = false) => {

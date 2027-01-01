@@ -30,6 +30,7 @@ import { sendReply } from './_lib/mail.js'
 //   GET  billing      whether Stripe is set up and in test mode
 //   POST stripe-setup create the Stripe products, prices and webhook (logged)
 //   POST team-billing billing rows for the teams on a People result
+//   POST set-plan    set a team's plan by hand (test accounts, friends), optional end date (owner, logged)
 //   POST billing-action  refund the last payment, cancel or resume a subscription (logged)
 //   POST cron-agents  every 5 minutes: draft replies; nightly: group feature requests (cron key)
 //   GET  agents       agent setup, budget and recent runs;  POST agent-budget (logged)
@@ -235,6 +236,24 @@ export default async function handler(req, res) {
       return res.json({ billing: data || [] })
     }
 
+    if (route === 'set-plan' && req.method === 'POST') {
+      if (ctx.role !== 'owner') return res.status(403).json({ error: 'Only an Owner can change a plan.' })
+      const { churchId, plan, until, note } = req.body || {}
+      if (!['free', 'solo', 'pro', 'ultimate'].includes(plan)) return res.status(400).json({ error: 'Pick a plan.' })
+      const end = until ? new Date(`${until}T23:59:59-06:00`) : null
+      if (end && (isNaN(end) || end < new Date())) return res.status(400).json({ error: 'The end date must be in the future.' })
+      const { data: before, error: e1 } = await ctx.sb.from('churches').select('id, name, plan').eq('id', churchId).maybeSingle()
+      if (e1) throw e1
+      if (!before) return res.status(404).json({ error: 'Team not found.' })
+      const { data: b } = await ctx.sb.from('church_billing').select('status').eq('church_id', churchId).maybeSingle()
+      const paying = ['active', 'trialing', 'past_due'].includes(b?.status)
+      const given = plan !== 'free'
+      const row = { plan, comp_by: given ? ctx.email : null, comp_until: given && end ? end.toISOString() : null, comp_note: given ? String(note || '').slice(0, 200) || null : null }
+      const { error: e2 } = await ctx.sb.from('churches').update(row).eq('id', churchId)
+      if (e2) throw needsUpdate(e2, '2027-01-01_ops_plan_override.sql')
+      await audit(ctx, 'set_plan', churchId, { team: before.name, from: before.plan, to: plan, until: row.comp_until, note: row.comp_note, stripeSubscription: paying })
+      return res.json({ ok: true, paying })
+    }
     if (route === 'billing-action' && req.method === 'POST') {
       const { churchId, action } = req.body || {}
       const { data: b, error } = await ctx.sb.from('church_billing').select('*').eq('church_id', churchId).maybeSingle()
