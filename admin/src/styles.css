@@ -224,6 +224,15 @@ details.help a, .card p a { color: var(--accent); }
 .keyname { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .keyname b { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; overflow-wrap: anywhere; }
 .keypurpose { margin: 6px 0 0 23px; color: var(--muted); }
-.keydetail { margin: 8px 0 4px 23px; display: flex; flex-direction: column; gap: 6px; }
+.keydetail { margin: 8px 0 4px 0; display: flex; flex-direction: column; gap: 6px; }
 .keydetail p { margin: 0; }
 .keydetail ol { margin: 0; padding-left: 20px; line-height: 1.6; }
+
+.keytable { min-width: 900px; }
+.keytable td { vertical-align: top; }
+.keytr { cursor: pointer; }
+.keytr:hover td { background: #1a1a1a; }
+.keytable th:nth-child(4), .keytable td:nth-child(4) { width: 32%; }
+.keydetailrow td { background: #161616; }
+.keydetail { margin: 2px 0 4px; }
+.form-grid label.check { flex-direction: row; align-items: center; gap: 8px; align-self: end; }

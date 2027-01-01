@@ -556,7 +556,8 @@ export default async function handler(req, res) {
       const txt = (v, n) => String(v || '').slice(0, n) || null
       const row = {
         service: txt(r.service, 60), name: txt(r.name, 120), kind: r.kind === 'public' ? 'public' : 'secret',
-        used_in: txt(r.used_in, 200), purpose: txt(r.purpose, 600), if_broken: txt(r.if_broken, 300),
+        used_in: txt(r.used_in, 200), source: txt(r.source, 200), purpose: txt(r.purpose, 600), if_broken: txt(r.if_broken, 300),
+        never_expires: !!r.never_expires && !r.expires_on,
         expires_on: date(r.expires_on), created_on: date(r.created_on),
         manage_url: /^https:\/\//.test(r.manage_url || '') ? txt(r.manage_url, 300) : null,
         replace_steps: txt(r.replace_steps, 1500), status: ['active', 'planned', 'retired'].includes(r.status) ? r.status : 'active',
