@@ -484,7 +484,7 @@ export default async function handler(req, res) {
       const safe = p => Promise.resolve(p).catch(() => ({ data: null }))
       const L = await loadLimits(ctx.sb).catch(() => null)
       const [{ data: keys }, { data: credits }, { data: spend }, { data: down }, usage] = await Promise.all([
-        safe(ctx.sb.from('ops_keys').select('service, name, expires_on, if_broken, notes, kind').eq('status', 'active')),
+        safe(ctx.sb.from('ops_keys').select('service, name, expires_on, if_broken, notes, kind, source, used_in').eq('status', 'active')),
         safe(ctx.sb.from('ops_ai_credits').select('day, kind, amount_usd, id')),
         L ? safe(ctx.sb.rpc('ops_ai_spend', { p_in: L.ai_price_in, p_out: L.ai_price_out })) : { data: null },
         safe(ctx.sb.from('status_state').select('service, down_since').eq('ok', false)),
@@ -494,14 +494,38 @@ export default async function handler(req, res) {
       for (const k of keys || []) {
         if (k.expires_on) {
           const n = daysLeft(k.expires_on, today)
-          if (n < 0) out.push({ level: 'error', page: 'keys', title: `${k.service} ${k.name} has expired`, text: k.if_broken })
-          else if (n <= 14) out.push({ level: n <= 3 ? 'error' : 'warn', page: 'keys', title: `${k.service} ${k.name} ${n === 0 ? 'expires today' : `expires in ${n} day${n === 1 ? '' : 's'}`}`, text: k.if_broken })
+          const fix = `Create a new key in ${k.source || k.service}, put it in ${k.used_in || 'the place it is kept'}, have the site rebuilt, then enter the new expiry on the Keys page (the key's row has the steps).`
+          if (n < 0) out.push({ level: 'error', page: 'keys', title: `${k.service} ${k.name} has expired`, impact: k.if_broken || 'Whatever uses this key has stopped working.', fix })
+          else if (n <= 14) out.push({ level: n <= 3 ? 'error' : 'warn', page: 'keys', title: `${k.service} ${k.name} ${n === 0 ? 'expires today' : `expires in ${n} day${n === 1 ? '' : 's'}`}`, impact: `When it expires: ${k.if_broken || 'whatever uses it stops working.'}`, fix })
         } else if (k.kind === 'secret' && /enter (its|the|the new) expiry/i.test(k.notes || '')) {
-          out.push({ level: 'warn', page: 'keys', title: `${k.service} ${k.name}: expiry date needed`, text: k.notes })
+          out.push({ level: 'warn', page: 'keys', title: `${k.service} ${k.name}: expiry date needed`, impact: `Without a date StaffList can't remind you before it expires. If it lapses: ${k.if_broken || 'whatever uses it stops working.'}`, fix: `${k.notes} Then open the key on the Keys page, click Edit and enter the date.` })
         }
       }
-      for (const s of down || []) out.push({ level: 'error', page: 'status', title: `${s.service} is down`, text: s.down_since ? `Since ${new Date(s.down_since).toLocaleString('en-US', { timeZone: 'America/Chicago' })}.` : '' })
-      for (const r of usage?.rows || []) if (r.pct >= 0.8) out.push({ level: r.pct >= 0.95 ? 'error' : 'warn', page: 'limits', title: `${r.label} at ${Math.round(r.pct * 100)}% of its limit`, text: `${Math.round(r.used * 100) / 100} of ${r.limit} ${r.unit}, ${r.period}.` })
+      const DOWN = {
+        website: ['Nobody can open stafflist.app or the Share Link viewer.', 'Open Vercel → present-go → Deployments; if the latest one failed, promote the previous good one (Instant Rollback) and ask Claude to look at the error.'],
+        database: ['The app can\'t load or save songs, sets or teams.', 'Check status.supabase.com and the Supabase project page (paused projects need restoring). Usually recovers on its own within minutes.'],
+        signin: ['People can\'t sign in; those already signed in can keep working for a while.', 'Check status.supabase.com. If Supabase is fine, check the Google/Apple sign-in keys on the Keys page.'],
+        email: ['Invitations, team messages and alerts aren\'t sent.', 'Check resend.com/status and that RESEND_API_KEY is still valid (Keys page).'],
+        ai: ['The AI buttons in the app fail.', 'Check status.anthropic.com, the Claude credit balance and the Anthropic key on the Keys page.'],
+        hosting: ['Vercel is reporting a problem; the website, API and this console may be slow or unreachable.', 'Nothing to do on your side: follow vercel-status.com until it clears, then check the website loads.'],
+      }
+      for (const s of down || []) {
+        const [impact, fix] = DOWN[s.service] || ['Part of StaffList may not be working.', 'Open the Status page for the error details; most outages clear on their own.']
+        out.push({ level: 'error', page: 'status', title: `${(SERVICES.find(x => x.id === s.service) || {}).label || s.service} is down`, text: s.down_since ? `Since ${new Date(s.down_since).toLocaleString('en-US', { timeZone: 'America/Chicago' })}.` : '', impact, fix })
+      }
+      const LIM = {
+        db: ['At the limit, Supabase can make the database read-only: nothing new can be saved.', 'Upgrade to Supabase Pro ($25/month, 8 GB), or clear out old data.'],
+        storage: ['At the limit, new files can\'t be uploaded to the Content Library.', 'Upgrade to Supabase Pro (100 GB), or turn on the archive clear-out.'],
+        mau: ['Beyond the free tier, new sign-ins may be limited or billed.', 'Upgrade to Supabase Pro (100,000 monthly users).'],
+        emails_day: ['Emails past the daily cap aren\'t sent until tomorrow.', 'Wait for the reset, or upgrade Resend (Pro: 50,000 a month, no daily cap).'],
+        emails_month: ['Emails past the monthly cap aren\'t sent until next month.', 'Upgrade Resend to Pro.'],
+        ai: ['Past your AI budget the AI tools keep working, but spending is above what you planned.', 'Raise the AI budget on the Limits page, or check This month by feature on Operational costs for what\'s driving it.'],
+        youtube: ['YouTube search stops working until the quota resets at midnight Pacific time.', 'Wait for the reset, or request more quota in Google Cloud.'],
+      }
+      for (const r of usage?.rows || []) if (r.pct >= 0.8) {
+        const [impact, fix] = LIM[r.id] || ['At the limit, this part of StaffList may stop working.', 'Open the Limits page and upgrade the plan if needed.']
+        out.push({ level: r.pct >= 0.95 ? 'error' : 'warn', page: 'limits', title: `${r.label} at ${Math.round(r.pct * 100)}% of its limit`, text: `${Math.round(r.used * 100) / 100} of ${r.limit} ${r.unit}, ${r.period}.`, impact, fix })
+      }
       // Claude API credits: same estimate as the Operational costs page.
       const log = [...(credits || [])].sort((a, b) => a.day.localeCompare(b.day) || a.id - b.id)
       const days = spend?.days || []
@@ -509,7 +533,7 @@ export default async function handler(req, res) {
       // Reserve = the balance at the start of the current period (last reading plus purchases since).
       // Yellow at 20% of the reserve left or under 14 days of use; red at 5%, under 3 days or $0.
       let credit = null
-      if (!log.length) out.push({ level: 'info', page: 'costs', title: 'Claude API credit balance not logged', text: 'Read your balance off the Claude Console billing page and log it on Operational costs, so StaffList can warn you before credits run out.' })
+      if (!log.length) out.push({ level: 'info', page: 'costs', title: 'Claude API credit balance not logged', impact: 'StaffList can\'t warn you before credits run out.', fix: 'Read the balance on the Claude Console billing page and add it to the credit log on Operational costs.' })
       else {
         const readings = log.filter(r => r.kind === 'balance'), last = readings[readings.length - 1]
         let start = last ? Number(last.amount_usd) : 0
@@ -519,9 +543,10 @@ export default async function handler(req, res) {
         const runway = perDay > 0 ? bal / perDay : Infinity
         const pct = start > 0 ? bal / start : 0
         credit = { bal, start, pct, runway }
-        if (bal <= 0) out.push({ level: 'error', page: 'costs', title: 'Claude API credits may have run out', text: 'The AI tools and agents stop when the balance hits $0. Buy credits in the Claude Console and log it.' })
-        else if (pct <= 0.05 || runway < 3) out.push({ level: 'error', page: 'costs', title: `Claude API credits almost gone: about $${bal.toFixed(2)} left`, text: `${Math.round(pct * 100)}% of the $${start.toFixed(2)} reserve${Number.isFinite(runway) ? `, about ${Math.max(1, Math.round(runway))} days at the current pace` : ''}. Top up in the Claude Console.` })
-        else if (pct <= 0.2 || runway < 14) out.push({ level: 'warn', page: 'costs', title: `Claude API credits low: about $${bal.toFixed(2)} left`, text: `${Math.round(pct * 100)}% of the $${start.toFixed(2)} reserve${Number.isFinite(runway) ? `, about ${Math.max(1, Math.round(runway))} days at the current pace` : ''}. Top up or turn on auto-reload in the Claude Console.` })
+        const creditFix = 'Claude Console → Settings → Billing → Buy credits (and turn on auto-reload at about 20% of your reserve), then log it on Operational costs.'
+        if (bal <= 0) out.push({ level: 'error', page: 'costs', title: 'Claude API credits may have run out', impact: 'The app\'s AI tools and the ops agents stop working.', fix: creditFix })
+        else if (pct <= 0.05 || runway < 3) out.push({ level: 'error', page: 'costs', title: `Claude API credits almost gone: about $${bal.toFixed(2)} left`, text: `${Math.round(pct * 100)}% of the $${start.toFixed(2)} reserve${Number.isFinite(runway) ? `, about ${Math.max(1, Math.round(runway))} days at the current pace` : ''}. ` , impact: 'Soon the app\'s AI tools and the ops agents will stop working.', fix: creditFix })
+        else if (pct <= 0.2 || runway < 14) out.push({ level: 'warn', page: 'costs', title: `Claude API credits low: about $${bal.toFixed(2)} left`, text: `${Math.round(pct * 100)}% of the $${start.toFixed(2)} reserve${Number.isFinite(runway) ? `, about ${Math.max(1, Math.round(runway))} days at the current pace` : ''}. `, impact: 'Nothing yet; at $0 the AI tools and agents stop.', fix: creditFix })
       }
       // Other system warnings.
       const ago = h => new Date(Date.now() - h * 3600e3).toISOString()
@@ -533,17 +558,17 @@ export default async function handler(req, res) {
         safe(ctx.sb.from('ops_costs').select('service, amount_usd, renews_on').eq('status', 'active').not('renews_on', 'is', null)),
         agentBudget(ctx.sb).catch(() => null),
       ])
-      if (lastTest?.failed > 0) out.push({ level: 'error', page: 'tests', title: `${lastTest.failed} smoke check${lastTest.failed === 1 ? '' : 's'} failed`, text: `Last run ${new Date(lastTest.at).toLocaleString('en-US', { timeZone: 'America/Chicago' })}. Open Tests to see which.` })
-      if (agentErr?.length) out.push({ level: 'warn', page: 'email', title: `${agentErr.length} agent error${agentErr.length === 1 ? '' : 's'} in the last day`, text: String(agentErr[0].detail || '').slice(0, 160) })
-      if (b && b.budget > 0 && b.spent / b.budget >= 0.8) out.push({ level: b.spent >= b.budget ? 'error' : 'warn', page: 'email', title: `Agents have used ${Math.round((b.spent / b.budget) * 100)}% of their monthly budget`, text: b.spent >= b.budget ? 'They have stopped until next month or until you raise the budget.' : `$${b.spent.toFixed(2)} of $${b.budget}.` })
+      if (lastTest?.failed > 0) out.push({ level: 'error', page: 'tests', title: `${lastTest.failed} smoke check${lastTest.failed === 1 ? '' : 's'} failed`, text: `Last run ${new Date(lastTest.at).toLocaleString('en-US', { timeZone: 'America/Chicago' })}.`, impact: 'Something people rely on may be broken (the failed checks say what).', fix: 'Open Tests to see which check failed and why, run them again, and ask Claude to fix anything that still fails.' })
+      if (agentErr?.length) out.push({ level: 'warn', page: 'email', title: `${agentErr.length} agent error${agentErr.length === 1 ? '' : 's'} in the last day`, text: String(agentErr[0].detail || '').slice(0, 160), impact: 'Some support messages or feature requests weren\'t processed.', fix: 'Check the Anthropic key and credits; the Email agent page shows each run. Use Redraft on the affected messages once it\'s fixed.' })
+      if (b && b.budget > 0 && b.spent / b.budget >= 0.8) out.push({ level: b.spent >= b.budget ? 'error' : 'warn', page: 'email', title: `Agents have used ${Math.round((b.spent / b.budget) * 100)}% of their monthly budget`, text: `$${b.spent.toFixed(2)} of $${b.budget}.`, impact: b.spent >= b.budget ? 'The agents have stopped drafting until next month.' : 'At 100% the agents stop drafting until next month.', fix: 'Raise the agent budget on the Email agent page, or leave it and reply by hand.' })
       const sup = (waiting || []).filter(t => t.kind === 'support').length
-      if (sup) out.push({ level: 'warn', page: 'email', title: `${sup} support message${sup === 1 ? '' : 's'} waiting over a day`, text: 'Review the drafts in the Email agent queue.' })
-      if (failedPay?.length) out.push({ level: 'warn', page: 'payments', title: `${failedPay.length} failed payment${failedPay.length === 1 ? '' : 's'} this week`, text: 'Stripe retries automatically; check Payments for the teams affected.' })
+      if (sup) out.push({ level: 'warn', page: 'email', title: `${sup} support message${sup === 1 ? '' : 's'} waiting over a day`, impact: 'People are waiting on an answer.', fix: 'Open the Email agent queue, review each draft, edit if needed and send.' })
+      if (failedPay?.length) out.push({ level: 'warn', page: 'payments', title: `${failedPay.length} failed payment${failedPay.length === 1 ? '' : 's'} this week`, impact: 'Those teams may lose their paid plan if Stripe\'s retries also fail.', fix: 'Stripe retries and emails the customer automatically. Check Payments for the teams affected and reach out if it keeps failing.' })
       for (const r of renewals || []) {
         const n = daysLeft(r.renews_on, today)
-        if (n >= 0 && n <= 30) out.push({ level: 'info', page: 'costs', title: `${r.service} renews in ${n} day${n === 1 ? '' : 's'}`, text: `$${Number(r.amount_usd).toFixed(2)} on ${r.renews_on}.` })
+        if (n >= 0 && n <= 30) out.push({ level: 'info', page: 'costs', title: `${r.service} renews in ${n} day${n === 1 ? '' : 's'}`, text: `$${Number(r.amount_usd).toFixed(2)} on ${r.renews_on}.`, impact: 'If the payment fails the service may lapse.', fix: 'Make sure the card on file with that service is current.' })
       }
-      if (!process.env.ANTHROPIC_API_KEY || !process.env.RESEND_API_KEY) out.push({ level: 'warn', page: 'keys', title: 'A key is missing on the ops project', text: [!process.env.ANTHROPIC_API_KEY && 'ANTHROPIC_API_KEY', !process.env.RESEND_API_KEY && 'RESEND_API_KEY'].filter(Boolean).join(', ') })
+      if (!process.env.ANTHROPIC_API_KEY || !process.env.RESEND_API_KEY) out.push({ level: 'warn', page: 'keys', title: 'A key is missing on the ops project', text: [!process.env.ANTHROPIC_API_KEY && 'ANTHROPIC_API_KEY', !process.env.RESEND_API_KEY && 'RESEND_API_KEY'].filter(Boolean).join(', '), impact: 'The agents or the ops emails can\'t run.', fix: 'Add it in Vercel → stafflist-ops → Environment Variables and have ops rebuilt.' })
       // One light per area for the Dashboard's health panel: good, warn or error.
       const worst = page => out.filter(a => a.page === page && a.level !== 'info').reduce((w, a) => (a.level === 'error' || w === 'error') ? 'error' : 'warn', 'good')
       const activeKeys = (keys || []).length

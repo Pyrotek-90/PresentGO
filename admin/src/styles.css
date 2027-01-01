@@ -252,3 +252,9 @@ details.help a, .card p a { color: var(--accent); }
 .light.warn { background: var(--warn); box-shadow: 0 0 8px rgba(251,191,36,.6); }
 .light.error { background: var(--error); box-shadow: 0 0 8px rgba(248,113,113,.7); }
 .light.big { width: 22px; height: 22px; margin-top: 0; }
+
+.alert-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.alert-body > b + .muted { display: inline; }
+.alert-line { display: grid; grid-template-columns: 78px 1fr; gap: 8px; color: var(--text); opacity: .9; }
+.alert-line em { font-style: normal; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .05em; padding-top: 1px; }
+@media (max-width: 720px) { .alert-line { grid-template-columns: 1fr; gap: 0; } }

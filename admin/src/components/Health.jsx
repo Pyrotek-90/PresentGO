@@ -39,7 +39,10 @@ export default function Health() {
         {alerts.map((a, i) => (
           <a key={i} href={`#${a.page}`} className={`alert ${a.level}`}>
             {a.level === 'error' ? <AlertOctagon size={16} /> : a.level === 'warn' ? <AlertTriangle size={16} /> : <Info size={16} />}
-            <span><b>{a.title}</b>{a.text && <span className="muted small"> {a.text}</span>}</span>
+            <span className="alert-body"><b>{a.title}</b>{a.text && <span className="muted small"> {a.text}</span>}
+              {a.impact && <span className="small alert-line"><em>Impact</em>{a.impact}</span>}
+              {a.fix && <span className="small alert-line"><em>How to fix</em>{a.fix}</span>}
+            </span>
           </a>
         ))}
       </section>
