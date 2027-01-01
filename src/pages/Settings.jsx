@@ -3,6 +3,7 @@ import { LegalLinks } from './Legal'
 import CalendarSync from '../components/settings/CalendarSync'
 import OfflineMode from '../components/settings/OfflineMode'
 import MyTeams from '../components/settings/MyTeams'
+import TeamDetails from '../components/team/TeamDetails'
 import DeleteAccount from '../components/settings/DeleteAccount'
 import ExportLibrary from '../components/settings/ExportLibrary'
 import PlanMatrix from '../components/settings/PlanMatrix'
@@ -142,11 +143,10 @@ export default function Settings() {
           </div>
 
           <CalendarSync />
-
-          <LeaderNotesSetting />
-
-          <MyTeams />
         </section>
+
+        {/* ── Team ─────────────────────────────────────────────────────── */}
+        <TeamSettings />
 
         {/* ── Licensing & Copyright ─────────────────────────────────────── */}
         <section className="space-y-3">
@@ -239,6 +239,20 @@ export default function Settings() {
 
       </div>
     </Layout>
+  )
+}
+
+// Settings → Team: the current team's details and settings, and all my teams with their colors.
+function TeamSettings() {
+  const { legacy, church, churches, isEditor } = useChurch()
+  if (legacy || (!church && !churches.length)) return null
+  return (
+    <section className="space-y-3">
+      <h2 className="text-xs font-semibold text-muted uppercase tracking-wider">Team{church ? ` · ${church.name}` : ''}</h2>
+      {church && isEditor && <TeamDetails />}
+      <LeaderNotesSetting />
+      <MyTeams />
+    </section>
   )
 }
 

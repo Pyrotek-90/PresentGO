@@ -97,30 +97,49 @@ struct SettingsView: View {
                         .fixedSize()
                     }
                     CalendarSyncRows()
-                    LeaderNotesSettingRow()
-                    if !session.teams.isEmpty {
-                        // Each team with its color right here; tap to change colors or switch teams.
-                        NavigationLink { MyTeamsView() } label: {
-                            HStack(alignment: .firstTextBaseline) {
-                                PrefLabel(icon: "person.3") { Text("My Teams") }
-                                Spacer(minLength: 12)
-                                VStack(alignment: .trailing, spacing: 4) {
-                                    ForEach(session.teams) { t in
-                                        HStack(spacing: 6) {
-                                            Text(t.name).lineLimit(1)
-                                                .foregroundStyle(t.id == session.currentTeam?.id ? .primary : .secondary)
-                                            Circle().fill(session.teamColor(t.id)).frame(width: 12, height: 12)
-                                        }
-                                        .font(.subheadline)
+                } header: {
+                    Text("Preferences")
+                }
+
+                // MARK: Team (the current team's settings, and all my teams)
+                if let team = session.currentTeam {
+                    Section {
+                        if team.canEdit {
+                            NavigationLink { TeamDetailsPage() } label: {
+                                PrefLabel(icon: "building.2") {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("Team Details")
+                                        Text("Organization, contact and welcome note, shown in every invitation.")
+                                            .font(.caption).foregroundStyle(.secondary)
                                     }
                                 }
                             }
                         }
-                        .accessibilityLabel("My Teams: " + session.teams.map(\.name).joined(separator: ", "))
-                        .accessibilityHint("Change team colors or switch teams")
+                        LeaderNotesSettingRow()
+                        if !session.teams.isEmpty {
+                            // Each team with its color right here; tap to change colors or switch teams.
+                            NavigationLink { MyTeamsView() } label: {
+                                HStack(alignment: .firstTextBaseline) {
+                                    PrefLabel(icon: "person.3") { Text("My Teams") }
+                                    Spacer(minLength: 12)
+                                    VStack(alignment: .trailing, spacing: 4) {
+                                        ForEach(session.teams) { t in
+                                            HStack(spacing: 6) {
+                                                Text(t.name).lineLimit(1)
+                                                    .foregroundStyle(t.id == session.currentTeam?.id ? .primary : .secondary)
+                                                Circle().fill(session.teamColor(t.id)).frame(width: 12, height: 12)
+                                            }
+                                            .font(.subheadline)
+                                        }
+                                    }
+                                }
+                            }
+                            .accessibilityLabel("My Teams: " + session.teams.map(\.name).joined(separator: ", "))
+                            .accessibilityHint("Change team colors or switch teams")
+                        }
+                    } header: {
+                        Text("Team · \(team.name)")
                     }
-                } header: {
-                    Text("Preferences")
                 }
 
                 // MARK: Library (Admins and Leaders)
@@ -362,7 +381,18 @@ struct MyTeamsView: View {
     }
 }
 
-// MARK: - Team details (Admins)
+// MARK: - Team details
+
+/// Team Details from Settings → Team: the same editor as the Team page's Team Details.
+struct TeamDetailsPage: View {
+    var body: some View {
+        Form { TeamDetailsSection(alwaysOpen: true) }
+            .navigationTitle("Team Details")
+            .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+// (Older Team Details form, no longer opened from anywhere.)
 
 struct TeamDetailsView: View {
     let team: Team
