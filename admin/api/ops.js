@@ -481,7 +481,7 @@ export default async function handler(req, res) {
 
     if (route === 'alerts' && req.method === 'GET') {
       const out = []
-      const safe = p => p.catch(() => ({ data: null }))
+      const safe = p => Promise.resolve(p).catch(() => ({ data: null }))
       const L = await loadLimits(ctx.sb).catch(() => null)
       const [{ data: keys }, { data: credits }, { data: spend }, { data: down }, usage] = await Promise.all([
         safe(ctx.sb.from('ops_keys').select('service, name, expires_on, if_broken, notes, kind').eq('status', 'active')),

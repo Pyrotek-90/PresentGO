@@ -1,4 +1,3 @@
-import { AlertOctagon, AlertTriangle, Info } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { api } from '../ops'
 import { Bars, Loading, Stat, PLANS, PLAN_LABEL, num, bytes } from '../ui'
@@ -34,12 +33,7 @@ export default function Dashboard() {
   const [d, setD] = useState(null)
   const [err, setErr] = useState(null)
   const [period, setPeriod] = useState('month')
-  const [alerts, setAlerts] = useState(null)
-  const [health, setHealth] = useState(null)
-  useEffect(() => {
-    api('dashboard').then(setD).catch(e => setErr(e.message))
-    api('alerts').then(x => { setAlerts(x.alerts); setHealth({ list: x.health || [], overall: x.overall }) }).catch(() => setAlerts([]))
-  }, [])
+  useEffect(() => { api('dashboard').then(setD).catch(e => setErr(e.message)) }, [])
 
   const keys = useMemo(() => lastPeriods(period), [period])
   const signups = useMemo(() => {
@@ -79,36 +73,6 @@ export default function Dashboard() {
   return (
     <div className="page">
       <h1>Dashboard</h1>
-      {health && (
-        <section className={`card health ${health.overall}`}>
-          <div className="health-head">
-            <span className={`light big ${health.overall}`} aria-hidden="true" />
-            <div>
-              <h2>{health.overall === 'good' ? 'All systems healthy' : health.overall === 'warn' ? 'Some things need attention' : 'Action needed'}</h2>
-              <p className="muted small">{health.list.filter(h => h.level === 'good').length} of {health.list.length} areas green</p>
-            </div>
-          </div>
-          <div className="health-grid">
-            {health.list.map(h => (
-              <a key={h.id} href={`#${h.page}`} className={`health-tile ${h.level}`}>
-                <span className={`light ${h.level}`} aria-label={h.level === 'good' ? 'Green' : h.level === 'warn' ? 'Yellow' : 'Red'} />
-                <span><b>{h.label}</b><span className="muted small">{h.summary}</span></span>
-              </a>
-            ))}
-          </div>
-        </section>
-      )}
-      {alerts?.length > 0 && (
-        <section className="card alerts">
-          <h2>Needs attention</h2>
-          {alerts.map((a, i) => (
-            <a key={i} href={`#${a.page}`} className={`alert ${a.level}`}>
-              {a.level === 'error' ? <AlertOctagon size={16} /> : a.level === 'warn' ? <AlertTriangle size={16} /> : <Info size={16} />}
-              <span><b>{a.title}</b>{a.text && <span className="muted small"> {a.text}</span>}</span>
-            </a>
-          ))}
-        </section>
-      )}
       <div className="stats">
         <Stat label="Accounts" value={num(d.users_total)} />
         <Stat label="Teams" value={num(teams)} />

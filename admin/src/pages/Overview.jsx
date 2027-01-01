@@ -1,3 +1,4 @@
+import Health from '../components/Health'
 import { CheckCircle2 } from 'lucide-react'
 import { PAGES, GROUPS } from '../App'
 
@@ -11,7 +12,7 @@ export default function Overview({ me }) {
   return (
     <div className="page">
       <h1>Overview</h1>
-      <p className="muted">All phases are in place: sign-in, the allow list, the audit log, reports, payments and the two agents.</p>
+      <Health />
       <div className="grid4">
         {GROUPS.map(g => (
           <section key={g} className="card">
