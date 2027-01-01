@@ -7,6 +7,7 @@ import { stripe, stripeKey, testMode, setupStripe } from './_lib/stripe.js'
 import { draftPending, groupFeatures, reproposeGroup } from './_lib/agents.js'
 import { agentBudget } from './_lib/claude.js'
 import { sendReply } from './_lib/mail.js'
+import { checkKeys, daysLeft, chicagoToday } from './_lib/keys.js'
 
 // The ops console's one server function. /api/<route> is rewritten to /api/ops?route=<route>.
 //   GET  config   public Supabase address and key, for the sign-in page (nothing secret)
@@ -20,7 +21,7 @@ import { sendReply } from './_lib/mail.js'
 //   POST status     run the checks now
 //   GET  email-delivery  recent emails and how each ended (Resend)
 //   POST cron-status  the 5-minute job (from the database's scheduler, with its key; no sign-in)
-//   POST cron-limits  the daily limit check (same key)
+//   POST cron-limits  the daily limit check and key expiry reminders (same key)
 //   GET/POST limits   use against each limit / save new limits (logged)
 //   GET  trends       songs, sets, storage and AI use by plan and month
 //   GET  usage        feature use, errors and slow functions, devices and versions, privacy requests
@@ -41,6 +42,8 @@ import { sendReply } from './_lib/mail.js'
 //   GET  support-report
 //   GET  costs        operational costs: fixed rows plus this month's usage costs;  POST cost-save,
 //                     cost-delete, stripe-fee (logged)
+//   GET  alerts       warnings for the Dashboard: keys expiring, AI credits low, limits near, services down
+//   GET  keys         the app's keys: where each lives, what it's for, expiry;  POST key-save, key-delete (logged)
 //   GET  ai-credits   Claude API spending by month and day, credit log, balance estimate;
 //                     POST ai-credit-save, ai-credit-delete (logged)
 
@@ -56,6 +59,7 @@ const P3 = '2027-01-01_ops_phase3.sql'
 const REPO = 'Pyrotek-90/PresentGO'
 const PC = '2027-01-01_ops_costs.sql'
 const PA = '2027-01-01_ops_ai_credits.sql'
+const PK = '2027-01-01_ops_keys.sql'
 
 async function cronKeyOk(req) {
   const { data } = await db().from('ops_settings').select('value').eq('key', 'cron_key').maybeSingle()
@@ -96,7 +100,8 @@ export default async function handler(req, res) {
     }
     if (route === 'cron-limits' && req.method === 'POST') {
       if (!(await cronKeyOk(req))) return res.status(403).json({ error: 'Forbidden' })
-      return res.json({ ok: true, warned: await checkLimits() })
+      const keys = await checkKeys(db()).catch(e => ({ error: e.message }))
+      return res.json({ ok: true, warned: await checkLimits(), keys })
     }
 
     const ctx = await guard(req)
@@ -472,6 +477,108 @@ export default async function handler(req, res) {
       }
       const mrr = (active || []).reduce((a, b) => a + (b.interval === 'year' ? (b.amount_cents || 0) / 12 : (b.amount_cents || 0)), 0) / 100
       return res.json({ rows: rows || [], usage, usageLast, lastMonth: lastKey, stripeFee, payments: (paid || []).length, mrr, monthStart })
+    }
+
+    if (route === 'alerts' && req.method === 'GET') {
+      const out = []
+      const safe = p => p.catch(() => ({ data: null }))
+      const L = await loadLimits(ctx.sb).catch(() => null)
+      const [{ data: keys }, { data: credits }, { data: spend }, { data: down }, usage] = await Promise.all([
+        safe(ctx.sb.from('ops_keys').select('service, name, expires_on, if_broken, notes, kind').eq('status', 'active')),
+        safe(ctx.sb.from('ops_ai_credits').select('day, kind, amount_usd, id')),
+        L ? safe(ctx.sb.rpc('ops_ai_spend', { p_in: L.ai_price_in, p_out: L.ai_price_out })) : { data: null },
+        safe(ctx.sb.from('status_state').select('service, down_since').eq('ok', false)),
+        usageRows(ctx.sb).catch(() => null),
+      ])
+      const today = chicagoToday()
+      for (const k of keys || []) {
+        if (k.expires_on) {
+          const n = daysLeft(k.expires_on, today)
+          if (n < 0) out.push({ level: 'error', page: 'keys', title: `${k.service} ${k.name} has expired`, text: k.if_broken })
+          else if (n <= 14) out.push({ level: n <= 3 ? 'error' : 'warn', page: 'keys', title: `${k.service} ${k.name} ${n === 0 ? 'expires today' : `expires in ${n} day${n === 1 ? '' : 's'}`}`, text: k.if_broken })
+        } else if (k.kind === 'secret' && /enter (its|the|the new) expiry/i.test(k.notes || '')) {
+          out.push({ level: 'warn', page: 'keys', title: `${k.service} ${k.name}: expiry date needed`, text: k.notes })
+        }
+      }
+      for (const s of down || []) out.push({ level: 'error', page: 'status', title: `${s.service} is down`, text: s.down_since ? `Since ${new Date(s.down_since).toLocaleString('en-US', { timeZone: 'America/Chicago' })}.` : '' })
+      for (const r of usage?.rows || []) if (r.pct >= 0.8) out.push({ level: r.pct >= 0.95 ? 'error' : 'warn', page: 'limits', title: `${r.label} at ${Math.round(r.pct * 100)}% of its limit`, text: `${Math.round(r.used * 100) / 100} of ${r.limit} ${r.unit}, ${r.period}.` })
+      // Claude API credits: same estimate as the Operational costs page.
+      const log = [...(credits || [])].sort((a, b) => a.day.localeCompare(b.day) || a.id - b.id)
+      const days = spend?.days || []
+      const perDay = days.filter(x => Date.parse(x.d) > Date.now() - 30 * 864e5).reduce((a, x) => a + Number(x.app) + Number(x.agents), 0) / 30
+      if (!log.length) out.push({ level: 'info', page: 'costs', title: 'Claude API credit balance not logged', text: 'Read your balance off the Claude Console billing page and log it on Operational costs, so StaffList can warn you before credits run out.' })
+      else {
+        const readings = log.filter(r => r.kind === 'balance'), last = readings[readings.length - 1]
+        let bal = last ? Number(last.amount_usd) : 0
+        for (const r of log) if (r.kind === 'purchase' && (!last || r.day > last.day)) bal += Number(r.amount_usd)
+        const from = last ? last.day : log[0].day
+        bal -= days.filter(x => x.d > from).reduce((a, x) => a + Number(x.app) + Number(x.agents), 0)
+        const runway = perDay > 0 ? bal / perDay : Infinity
+        if (bal <= 0) out.push({ level: 'error', page: 'costs', title: 'Claude API credits may have run out', text: 'The AI tools and agents stop when the balance hits $0. Buy credits in the Claude Console and log it.' })
+        else if (runway < 14) out.push({ level: 'warn', page: 'costs', title: `Claude API credits: about ${Math.max(1, Math.round(runway))} days left`, text: `Estimated balance $${bal.toFixed(2)} at $${perDay.toFixed(2)} a day. Top up or turn on auto-reload in the Claude Console.` })
+      }
+      // Other system warnings.
+      const ago = h => new Date(Date.now() - h * 3600e3).toISOString()
+      const [{ data: lastTest }, { data: agentErr }, { data: waiting }, { data: failedPay }, { data: renewals }, b] = await Promise.all([
+        safe(ctx.sb.from('test_runs').select('at, failed, passed').order('at', { ascending: false }).limit(1).maybeSingle()),
+        safe(ctx.sb.from('agent_runs').select('agent, detail').eq('ok', false).gte('at', ago(24))),
+        safe(ctx.sb.from('support_threads').select('id, kind').in('status', ['new', 'drafted']).lt('last_message_at', ago(24))),
+        safe(ctx.sb.from('billing_events').select('id').eq('type', 'invoice.payment_failed').gte('at', ago(24 * 7))),
+        safe(ctx.sb.from('ops_costs').select('service, amount_usd, renews_on').eq('status', 'active').not('renews_on', 'is', null)),
+        agentBudget(ctx.sb).catch(() => null),
+      ])
+      if (lastTest?.failed > 0) out.push({ level: 'error', page: 'tests', title: `${lastTest.failed} smoke check${lastTest.failed === 1 ? '' : 's'} failed`, text: `Last run ${new Date(lastTest.at).toLocaleString('en-US', { timeZone: 'America/Chicago' })}. Open Tests to see which.` })
+      if (agentErr?.length) out.push({ level: 'warn', page: 'email', title: `${agentErr.length} agent error${agentErr.length === 1 ? '' : 's'} in the last day`, text: String(agentErr[0].detail || '').slice(0, 160) })
+      if (b && b.budget > 0 && b.spent / b.budget >= 0.8) out.push({ level: b.spent >= b.budget ? 'error' : 'warn', page: 'email', title: `Agents have used ${Math.round((b.spent / b.budget) * 100)}% of their monthly budget`, text: b.spent >= b.budget ? 'They have stopped until next month or until you raise the budget.' : `$${b.spent.toFixed(2)} of $${b.budget}.` })
+      const sup = (waiting || []).filter(t => t.kind === 'support').length
+      if (sup) out.push({ level: 'warn', page: 'email', title: `${sup} support message${sup === 1 ? '' : 's'} waiting over a day`, text: 'Review the drafts in the Email agent queue.' })
+      if (failedPay?.length) out.push({ level: 'warn', page: 'payments', title: `${failedPay.length} failed payment${failedPay.length === 1 ? '' : 's'} this week`, text: 'Stripe retries automatically; check Payments for the teams affected.' })
+      for (const r of renewals || []) {
+        const n = daysLeft(r.renews_on, today)
+        if (n >= 0 && n <= 30) out.push({ level: 'info', page: 'costs', title: `${r.service} renews in ${n} day${n === 1 ? '' : 's'}`, text: `$${Number(r.amount_usd).toFixed(2)} on ${r.renews_on}.` })
+      }
+      if (!process.env.ANTHROPIC_API_KEY || !process.env.RESEND_API_KEY) out.push({ level: 'warn', page: 'keys', title: 'A key is missing on the ops project', text: [!process.env.ANTHROPIC_API_KEY && 'ANTHROPIC_API_KEY', !process.env.RESEND_API_KEY && 'RESEND_API_KEY'].filter(Boolean).join(', ') })
+      const rank = { error: 0, warn: 1, info: 2 }
+      return res.json({ alerts: out.sort((a, b) => rank[a.level] - rank[b.level]) })
+    }
+
+    if (route === 'keys' && req.method === 'GET') {
+      const { data, error } = await ctx.sb.from('ops_keys').select('*').order('sort').order('id')
+      if (error) throw needsUpdate(error, PK)
+      const present = { ANTHROPIC_API_KEY: !!process.env.ANTHROPIC_API_KEY, SUPABASE_SERVICE_ROLE_KEY: !!process.env.SUPABASE_SERVICE_ROLE_KEY,
+        RESEND_API_KEY: !!process.env.RESEND_API_KEY, STRIPE_SECRET_KEY: !!process.env.STRIPE_SECRET_KEY, GITHUB_TOKEN: !!process.env.GITHUB_TOKEN }
+      return res.json({ keys: data || [], opsHas: present })
+    }
+
+    if (route === 'key-save' && req.method === 'POST') {
+      const r = req.body?.key || {}
+      const date = v => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : null)
+      const txt = (v, n) => String(v || '').slice(0, n) || null
+      const row = {
+        service: txt(r.service, 60), name: txt(r.name, 120), kind: r.kind === 'public' ? 'public' : 'secret',
+        used_in: txt(r.used_in, 200), purpose: txt(r.purpose, 600), if_broken: txt(r.if_broken, 300),
+        expires_on: date(r.expires_on), created_on: date(r.created_on),
+        manage_url: /^https:\/\//.test(r.manage_url || '') ? txt(r.manage_url, 300) : null,
+        replace_steps: txt(r.replace_steps, 1500), status: ['active', 'planned', 'retired'].includes(r.status) ? r.status : 'active',
+        notes: txt(r.notes, 500), updated_at: new Date().toISOString(),
+      }
+      if (!row.service || !row.name) return res.status(400).json({ error: 'Enter the service and the key name.' })
+      if (/sk-ant-[\w-]{10}|sk_(live|test)_\w{10}|rk_(live|test)_\w{10}|re_\w{16}|ghp_\w{10}|github_pat_\w{10}|eyJ[\w-]{20}\.[\w-]{10}/.test(JSON.stringify(row)))
+        return res.status(400).json({ error: 'That looks like an actual key. Only record its name and dates here — paste the key itself in Vercel or Supabase.' })
+      const q = r.id ? ctx.sb.from('ops_keys').update(row).eq('id', r.id) : ctx.sb.from('ops_keys').insert({ ...row, sort: 90 })
+      const { error } = await q
+      if (error) throw needsUpdate(error, PK)
+      await audit(ctx, r.id ? 'key_update' : 'key_add', null, { service: row.service, name: row.name, expires_on: row.expires_on, status: row.status })
+      return res.json({ ok: true })
+    }
+
+    if (route === 'key-delete' && req.method === 'POST') {
+      const id = Number(req.body?.id)
+      const { data: k } = await ctx.sb.from('ops_keys').select('service, name').eq('id', id).maybeSingle()
+      const { error } = await ctx.sb.from('ops_keys').delete().eq('id', id)
+      if (error) throw error
+      await audit(ctx, 'key_delete', null, k || { id })
+      return res.json({ ok: true })
     }
 
     if (route === 'ai-credits' && req.method === 'GET') {

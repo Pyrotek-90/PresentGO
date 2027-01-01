@@ -1,3 +1,4 @@
+import { AlertOctagon, AlertTriangle, Info } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { api } from '../ops'
 import { Bars, Loading, Stat, PLANS, PLAN_LABEL, num, bytes } from '../ui'
@@ -33,7 +34,8 @@ export default function Dashboard() {
   const [d, setD] = useState(null)
   const [err, setErr] = useState(null)
   const [period, setPeriod] = useState('month')
-  useEffect(() => { api('dashboard').then(setD).catch(e => setErr(e.message)) }, [])
+  const [alerts, setAlerts] = useState(null)
+  useEffect(() => { api('dashboard').then(setD).catch(e => setErr(e.message)); api('alerts').then(x => setAlerts(x.alerts)).catch(() => setAlerts([])) }, [])
 
   const keys = useMemo(() => lastPeriods(period), [period])
   const signups = useMemo(() => {
@@ -73,6 +75,18 @@ export default function Dashboard() {
   return (
     <div className="page">
       <h1>Dashboard</h1>
+      {alerts?.length > 0 && (
+        <section className="card alerts">
+          <h2>Needs attention</h2>
+          {alerts.map((a, i) => (
+            <a key={i} href={`#${a.page}`} className={`alert ${a.level}`}>
+              {a.level === 'error' ? <AlertOctagon size={16} /> : a.level === 'warn' ? <AlertTriangle size={16} /> : <Info size={16} />}
+              <span><b>{a.title}</b>{a.text && <span className="muted small"> {a.text}</span>}</span>
+            </a>
+          ))}
+        </section>
+      )}
+      {alerts?.length === 0 && <p className="note good-note">No warnings. Keys, credits, limits, services and tests all look fine.</p>}
       <div className="stats">
         <Stat label="Accounts" value={num(d.users_total)} />
         <Stat label="Teams" value={num(teams)} />

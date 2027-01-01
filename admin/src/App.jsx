@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import {
   LayoutDashboard, Gauge, BookOpen, FlaskConical, Mail, Lightbulb, Activity, Users, TrendingUp,
   ScrollText, Home, LogOut, Loader2, ShieldCheck, ShieldAlert, BarChart3, CreditCard, Lock, Wallet, Network,
-  Menu, X,
+  Menu, X, KeyRound,
 } from 'lucide-react'
 import { supa, api } from './ops'
 import Overview from './pages/Overview'
@@ -20,6 +20,7 @@ import Privacy from './pages/Privacy'
 import EmailAgent from './pages/EmailAgent'
 import FeatureAgent from './pages/FeatureAgent'
 import Costs from './pages/Costs'
+import Keys from './pages/Keys'
 import Architecture from './pages/Architecture'
 
 const IDLE_MINUTES = 30
@@ -43,6 +44,7 @@ export const PAGES = [
   { id: 'limits', group: 'System', label: 'Limits', icon: Gauge, about: "Each service's use against its plan limit: Supabase, Resend, Anthropic AI, YouTube. Warnings at 80% and 95%." },
   { id: 'tests', group: 'System', label: 'Tests', icon: FlaskConical, about: 'Run the smoke checks and see pass or fail, with history.' },
   { id: 'architecture', group: 'System', label: 'Architecture', icon: Network, about: 'Tech stack, conceptual and solution architecture, and the top use cases traced through the system.' },
+  { id: 'keys', group: 'System', label: 'Keys', icon: KeyRound, about: 'Every key and secret the app uses: where it lives, what it is for, what breaks without it, and when it expires, with reminder emails.' },
   { id: 'audit', group: 'System', label: 'Audit log', icon: ScrollText },
 ]
 
@@ -148,6 +150,7 @@ export default function App() {
       </aside>
       <main className="main">
         {current.id === 'overview' && <Overview me={me} />}
+        {current.id === 'keys' && <Keys />}
         {current.id === 'audit' && <AuditLog />}
         {current.id === 'dashboard' && <Dashboard />}
         {current.id === 'reports' && <Reports />}
