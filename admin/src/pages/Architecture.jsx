@@ -50,39 +50,39 @@ const CONCEPT = {
 }
 
 const SOLUTION = {
-  height: 570,
+  height: 500,
   groups: [
-    { label: 'Vercel', x: 15, y: 15, w: 470, h: 285 },
-    { label: 'Apple', x: 515, y: 15, w: 470, h: 165 },
-    { label: 'Supabase', x: 515, y: 200, w: 470, h: 215 },
-    { label: 'Outside services', x: 15, y: 445, w: 970, h: 115 },
+    { label: 'Outside services', x: 15, y: 8, w: 970, h: 96 },
+    { label: 'Vercel', x: 15, y: 140, w: 660, h: 165 },
+    { label: 'Apple', x: 690, y: 140, w: 295, h: 165 },
+    { label: 'Supabase', x: 15, y: 345, w: 970, h: 145 },
   ],
   nodes: [
-    { id: 'spa', label: 'stafflist.app', sub: ['React + Vite site', 'Share Link, Support, guides'], tone: 'app', x: 35, y: 45, w: 200, h: 80 },
-    { id: 'api', label: 'API /api/v1', sub: ['Node functions', 'AI, email, PDF, billing'], tone: 'server', x: 265, y: 45, w: 200, h: 80 },
-    { id: 'opsspa', label: 'ops.stafflist.app', sub: ['React console', 'Google sign-in + 2SV'], tone: 'app', x: 35, y: 190, w: 200, h: 80 },
-    { id: 'opsapi', label: 'Ops API', sub: ['service role key', 'Stripe + Resend webhooks'], tone: 'server', x: 265, y: 190, w: 200, h: 80 },
-    { id: 'ios', label: 'StaffList app', sub: ['SwiftUI', 'iPhone · iPad · Mac'], tone: 'app', x: 535, y: 45, w: 200, h: 80 },
-    { id: 'xc', label: 'Xcode Cloud', sub: ['builds from GitHub', 'to TestFlight'], tone: 'ext', x: 765, y: 45, w: 200, h: 80 },
-    { id: 'pg', label: 'Postgres', sub: ['row-level security', 'RPC functions'], tone: 'data', x: 535, y: 230, w: 200, h: 70 },
-    { id: 'auth', label: 'Auth', sub: ['email · Google · Apple'], tone: 'data', x: 765, y: 230, w: 200, h: 70 },
-    { id: 'st', label: 'Storage', sub: ['Content Library files'], tone: 'data', x: 535, y: 325, w: 200, h: 70 },
-    { id: 'cron', label: 'pg_cron + pg_net', sub: ['checks, agents, snapshots'], tone: 'data', x: 765, y: 325, w: 200, h: 70 },
-    { id: 'ai', label: 'Anthropic', sub: 'Claude', tone: 'ext', x: 30, y: 480, w: 125, h: 60 },
-    { id: 'rs', label: 'Resend', sub: 'send · receive', tone: 'ext', x: 168, y: 480, w: 125, h: 60 },
-    { id: 'stripe', label: 'Stripe', sub: 'payments', tone: 'ext', x: 306, y: 480, w: 125, h: 60 },
-    { id: 'yt', label: 'YouTube API', sub: 'video search', tone: 'ext', x: 444, y: 480, w: 125, h: 60 },
-    { id: 'gw', label: 'Google Workspace', sub: 'staff email', tone: 'ext', x: 582, y: 480, w: 125, h: 60 },
-    { id: 'gh', label: 'GitHub', sub: 'code · issues', tone: 'ext', x: 720, y: 480, w: 125, h: 60 },
-    { id: 'cf', label: 'Cloudflare', sub: 'DNS · domain', tone: 'ext', x: 858, y: 480, w: 125, h: 60 },
+    { id: 'ai', label: 'Anthropic', sub: 'Claude AI', tone: 'ext', x: 30, y: 32, w: 125, h: 60 },
+    { id: 'stripe', label: 'Stripe', sub: 'payments', tone: 'ext', x: 168, y: 32, w: 125, h: 60 },
+    { id: 'yt', label: 'YouTube API', sub: 'video search', tone: 'ext', x: 306, y: 32, w: 125, h: 60 },
+    { id: 'rs', label: 'Resend', sub: 'send · receive', tone: 'ext', x: 444, y: 32, w: 125, h: 60 },
+    { id: 'gw', label: 'Workspace', sub: 'Google · staff email', tone: 'ext', x: 582, y: 32, w: 125, h: 60 },
+    { id: 'cf', label: 'Cloudflare', sub: 'DNS · domain', tone: 'ext', x: 720, y: 32, w: 125, h: 60 },
+    { id: 'gh', label: 'GitHub', sub: 'code · issues', tone: 'ext', x: 858, y: 32, w: 118, h: 60 },
+    { id: 'spa', label: 'stafflist.app', sub: ['React + Vite site', 'Share Link, guides'], tone: 'app', x: 30, y: 180, w: 145, h: 80 },
+    { id: 'api', label: 'API /api/v1', sub: ['Node functions', 'AI, email, PDF, billing'], tone: 'server', x: 190, y: 180, w: 150, h: 80 },
+    { id: 'opsapi', label: 'Ops API', sub: ['service role key', 'webhooks, agents'], tone: 'server', x: 355, y: 180, w: 150, h: 80 },
+    { id: 'opsspa', label: 'ops.stafflist.app', sub: ['React console', 'Google + 2SV'], tone: 'app', x: 520, y: 180, w: 145, h: 80 },
+    { id: 'ios', label: 'StaffList app', sub: ['SwiftUI', 'iPhone · iPad · Mac'], tone: 'app', x: 700, y: 180, w: 135, h: 80 },
+    { id: 'xc', label: 'Xcode Cloud', sub: ['builds', 'to TestFlight'], tone: 'ext', x: 848, y: 180, w: 128, h: 80 },
+    { id: 'pg', label: 'Postgres', sub: ['row-level security', 'RPC functions'], tone: 'data', x: 30, y: 385, w: 220, h: 80 },
+    { id: 'auth', label: 'Auth', sub: ['email · Google · Apple'], tone: 'data', x: 275, y: 385, w: 220, h: 80 },
+    { id: 'st', label: 'Storage', sub: ['Content Library files'], tone: 'data', x: 520, y: 385, w: 210, h: 80 },
+    { id: 'cron', label: 'pg_cron + pg_net', sub: ['checks, agents,', 'snapshots, limits'], tone: 'data', x: 755, y: 385, w: 220, h: 80 },
   ],
   edges: [
-    { from: 'spa', to: 'api' }, { from: 'opsspa', to: 'opsapi' }, { from: 'spa', to: 'pg', label: 'supabase-js' },
-    { from: 'ios', to: 'pg' }, { from: 'api', to: 'ios', both: true, dashed: true },
-    { from: 'api', to: 'pg' }, { from: 'opsapi', to: 'pg' }, { from: 'cron', to: 'opsapi', label: 'every 5 min' },
-    { from: 'api', to: 'ai' }, { from: 'api', to: 'rs' }, { from: 'api', to: 'stripe' }, { from: 'api', to: 'yt' },
-    { from: 'opsapi', to: 'ai' }, { from: 'stripe', to: 'opsapi', label: 'webhook' }, { from: 'rs', to: 'opsapi', label: 'inbound' },
-    { from: 'gw', to: 'rs', dashed: true, label: 'forwards' }, { from: 'gh', to: 'xc' }, { from: 'xc', to: 'ios', dashed: true },
+    { from: 'spa', to: 'api' }, { from: 'opsspa', to: 'opsapi' }, { from: 'xc', to: 'ios' }, { from: 'gh', to: 'xc' },
+    { from: 'api', to: 'ai' }, { from: 'api', to: 'stripe' }, { from: 'api', to: 'yt' }, { from: 'api', to: 'rs' },
+    { from: 'opsapi', to: 'ai' }, { from: 'opsapi', to: 'rs', both: true }, { from: 'stripe', to: 'opsapi' }, { from: 'opsapi', to: 'gh' },
+    { from: 'gw', to: 'rs', dashed: true },
+    { from: 'spa', to: 'pg', dashed: true }, { from: 'api', to: 'pg' }, { from: 'opsapi', to: 'pg' },
+    { from: 'ios', to: 'st', dashed: true }, { from: 'ios', to: 'auth', dashed: true }, { from: 'cron', to: 'opsapi' },
   ],
 }
 
@@ -167,7 +167,7 @@ export default function Architecture() {
 
       <section className="card">
         <h2>Solution architecture</h2>
-        <p className="muted small">Every component and how they connect. Secret keys (Supabase service role, Stripe, Resend, Anthropic) live only in the Vercel projects’ settings, never in the website or app.</p>
+        <p className="muted small">Every component and how they connect. Dashed arrows: the website and app use Supabase directly (data, sign-in, files) under row-level security; Google Workspace forwards support@ and feature@ mail to Resend. Stripe and Resend call the Ops API with webhooks; Supabase’s scheduler calls it every 5 minutes. Secret keys live only in the Vercel projects’ settings, never in the website or app.</p>
         <Diagram {...SOLUTION} title="Solution architecture" />
         <Legend />
         <ul className="arch-notes">
