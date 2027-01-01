@@ -506,16 +506,22 @@ export default async function handler(req, res) {
       const log = [...(credits || [])].sort((a, b) => a.day.localeCompare(b.day) || a.id - b.id)
       const days = spend?.days || []
       const perDay = days.filter(x => Date.parse(x.d) > Date.now() - 30 * 864e5).reduce((a, x) => a + Number(x.app) + Number(x.agents), 0) / 30
+      // Reserve = the balance at the start of the current period (last reading plus purchases since).
+      // Yellow at 20% of the reserve left or under 14 days of use; red at 5%, under 3 days or $0.
+      let credit = null
       if (!log.length) out.push({ level: 'info', page: 'costs', title: 'Claude API credit balance not logged', text: 'Read your balance off the Claude Console billing page and log it on Operational costs, so StaffList can warn you before credits run out.' })
       else {
         const readings = log.filter(r => r.kind === 'balance'), last = readings[readings.length - 1]
-        let bal = last ? Number(last.amount_usd) : 0
-        for (const r of log) if (r.kind === 'purchase' && (!last || r.day > last.day)) bal += Number(r.amount_usd)
+        let start = last ? Number(last.amount_usd) : 0
+        for (const r of log) if (r.kind === 'purchase' && (!last || r.day > last.day)) start += Number(r.amount_usd)
         const from = last ? last.day : log[0].day
-        bal -= days.filter(x => x.d > from).reduce((a, x) => a + Number(x.app) + Number(x.agents), 0)
+        const bal = start - days.filter(x => x.d > from).reduce((a, x) => a + Number(x.app) + Number(x.agents), 0)
         const runway = perDay > 0 ? bal / perDay : Infinity
+        const pct = start > 0 ? bal / start : 0
+        credit = { bal, start, pct, runway }
         if (bal <= 0) out.push({ level: 'error', page: 'costs', title: 'Claude API credits may have run out', text: 'The AI tools and agents stop when the balance hits $0. Buy credits in the Claude Console and log it.' })
-        else if (runway < 14) out.push({ level: 'warn', page: 'costs', title: `Claude API credits: about ${Math.max(1, Math.round(runway))} days left`, text: `Estimated balance $${bal.toFixed(2)} at $${perDay.toFixed(2)} a day. Top up or turn on auto-reload in the Claude Console.` })
+        else if (pct <= 0.05 || runway < 3) out.push({ level: 'error', page: 'costs', title: `Claude API credits almost gone: about $${bal.toFixed(2)} left`, text: `${Math.round(pct * 100)}% of the $${start.toFixed(2)} reserve${Number.isFinite(runway) ? `, about ${Math.max(1, Math.round(runway))} days at the current pace` : ''}. Top up in the Claude Console.` })
+        else if (pct <= 0.2 || runway < 14) out.push({ level: 'warn', page: 'costs', title: `Claude API credits low: about $${bal.toFixed(2)} left`, text: `${Math.round(pct * 100)}% of the $${start.toFixed(2)} reserve${Number.isFinite(runway) ? `, about ${Math.max(1, Math.round(runway))} days at the current pace` : ''}. Top up or turn on auto-reload in the Claude Console.` })
       }
       // Other system warnings.
       const ago = h => new Date(Date.now() - h * 3600e3).toISOString()
@@ -538,8 +544,31 @@ export default async function handler(req, res) {
         if (n >= 0 && n <= 30) out.push({ level: 'info', page: 'costs', title: `${r.service} renews in ${n} day${n === 1 ? '' : 's'}`, text: `$${Number(r.amount_usd).toFixed(2)} on ${r.renews_on}.` })
       }
       if (!process.env.ANTHROPIC_API_KEY || !process.env.RESEND_API_KEY) out.push({ level: 'warn', page: 'keys', title: 'A key is missing on the ops project', text: [!process.env.ANTHROPIC_API_KEY && 'ANTHROPIC_API_KEY', !process.env.RESEND_API_KEY && 'RESEND_API_KEY'].filter(Boolean).join(', ') })
+      // One light per area for the Dashboard's health panel: good, warn or error.
+      const worst = page => out.filter(a => a.page === page && a.level !== 'info').reduce((w, a) => (a.level === 'error' || w === 'error') ? 'error' : 'warn', 'good')
+      const activeKeys = (keys || []).length
+      const topLimit = (usage?.rows || []).slice().sort((a, b) => b.pct - a.pct)[0]
+      const nServices = SERVICES.length
+      const openSupport = (waiting || []).filter(t => t.kind === 'support').length
+      const health = [
+        { id: 'status', label: 'Status', page: 'status', level: (down || []).length ? 'error' : 'good',
+          summary: (down || []).length ? `${down.length} of ${nServices} services down` : `All ${nServices} services up` },
+        { id: 'keys', label: 'Keys', page: 'keys', level: worst('keys'),
+          summary: worst('keys') === 'good' ? `${activeKeys} in use, none expiring in 14 days` : `${out.filter(a => a.page === 'keys').length} need attention` },
+        { id: 'credits', label: 'Claude credits', page: 'costs', level: !credit ? 'warn' : worst('costs'),
+          summary: !credit ? 'Balance not logged' : `About $${credit.bal.toFixed(2)} left (${Math.round(credit.pct * 100)}% of $${credit.start.toFixed(2)})${Number.isFinite(credit.runway) ? ` · ~${Math.round(credit.runway)} days` : ''}` },
+        { id: 'limits', label: 'Limits', page: 'limits', level: worst('limits'),
+          summary: topLimit ? `Highest: ${topLimit.label.replace(/ \(.*\)$/, '')} at ${Math.round(topLimit.pct * 100)}%` : 'No data' },
+        { id: 'tests', label: 'Tests', page: 'tests', level: !lastTest ? 'warn' : lastTest.failed > 0 ? 'error' : (Date.now() - Date.parse(lastTest.at) > 7 * 864e5 ? 'warn' : 'good'),
+          summary: !lastTest ? 'Never run' : `${lastTest.passed} of ${lastTest.passed + lastTest.failed} passed · ${new Date(lastTest.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/Chicago' })}${Date.now() - Date.parse(lastTest.at) > 7 * 864e5 ? ' (over a week ago)' : ''}` },
+        { id: 'support', label: 'Support & agents', page: 'email', level: worst('email'),
+          summary: openSupport ? `${openSupport} waiting over a day` : (agentErr?.length ? `${agentErr.length} agent errors today` : 'Nothing waiting') },
+        { id: 'payments', label: 'Payments', page: 'payments', level: worst('payments'),
+          summary: failedPay?.length ? `${failedPay.length} failed this week` : 'No failed payments' },
+      ]
+      const overall = health.some(h => h.level === 'error') ? 'error' : health.some(h => h.level === 'warn') ? 'warn' : 'good'
       const rank = { error: 0, warn: 1, info: 2 }
-      return res.json({ alerts: out.sort((a, b) => rank[a.level] - rank[b.level]) })
+      return res.json({ alerts: out.sort((a, b) => rank[a.level] - rank[b.level]), health, overall })
     }
 
     if (route === 'keys' && req.method === 'GET') {

@@ -236,3 +236,19 @@ details.help a, .card p a { color: var(--accent); }
 .keydetailrow td { background: #161616; }
 .keydetail { margin: 2px 0 4px; }
 .form-grid label.check { flex-direction: row; align-items: center; gap: 8px; align-self: end; }
+
+/* Dashboard health panel */
+.health-head { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+.health-head h2 { margin: 0; }
+.health-head p { margin: 2px 0 0; }
+.health-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+.health-tile { display: flex; gap: 10px; align-items: flex-start; padding: 12px; border-radius: 10px; border: 1px solid var(--border); text-decoration: none; color: var(--text); background: #171717; }
+.health-tile:hover { background: #1d1d1d; }
+.health-tile > span:last-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.health-tile.warn { border-color: rgba(251,191,36,.35); }
+.health-tile.error { border-color: rgba(248,113,113,.45); }
+.light { flex-shrink: 0; width: 12px; height: 12px; border-radius: 50%; margin-top: 3px; background: var(--muted); }
+.light.good { background: var(--good); box-shadow: 0 0 8px rgba(74,222,128,.6); }
+.light.warn { background: var(--warn); box-shadow: 0 0 8px rgba(251,191,36,.6); }
+.light.error { background: var(--error); box-shadow: 0 0 8px rgba(248,113,113,.7); }
+.light.big { width: 22px; height: 22px; margin-top: 0; }

@@ -35,7 +35,11 @@ export default function Dashboard() {
   const [err, setErr] = useState(null)
   const [period, setPeriod] = useState('month')
   const [alerts, setAlerts] = useState(null)
-  useEffect(() => { api('dashboard').then(setD).catch(e => setErr(e.message)); api('alerts').then(x => setAlerts(x.alerts)).catch(() => setAlerts([])) }, [])
+  const [health, setHealth] = useState(null)
+  useEffect(() => {
+    api('dashboard').then(setD).catch(e => setErr(e.message))
+    api('alerts').then(x => { setAlerts(x.alerts); setHealth({ list: x.health || [], overall: x.overall }) }).catch(() => setAlerts([]))
+  }, [])
 
   const keys = useMemo(() => lastPeriods(period), [period])
   const signups = useMemo(() => {
@@ -75,6 +79,25 @@ export default function Dashboard() {
   return (
     <div className="page">
       <h1>Dashboard</h1>
+      {health && (
+        <section className={`card health ${health.overall}`}>
+          <div className="health-head">
+            <span className={`light big ${health.overall}`} aria-hidden="true" />
+            <div>
+              <h2>{health.overall === 'good' ? 'All systems healthy' : health.overall === 'warn' ? 'Some things need attention' : 'Action needed'}</h2>
+              <p className="muted small">{health.list.filter(h => h.level === 'good').length} of {health.list.length} areas green</p>
+            </div>
+          </div>
+          <div className="health-grid">
+            {health.list.map(h => (
+              <a key={h.id} href={`#${h.page}`} className={`health-tile ${h.level}`}>
+                <span className={`light ${h.level}`} aria-label={h.level === 'good' ? 'Green' : h.level === 'warn' ? 'Yellow' : 'Red'} />
+                <span><b>{h.label}</b><span className="muted small">{h.summary}</span></span>
+              </a>
+            ))}
+          </div>
+        </section>
+      )}
       {alerts?.length > 0 && (
         <section className="card alerts">
           <h2>Needs attention</h2>
@@ -86,7 +109,6 @@ export default function Dashboard() {
           ))}
         </section>
       )}
-      {alerts?.length === 0 && <p className="note good-note">No warnings. Keys, credits, limits, services and tests all look fine.</p>}
       <div className="stats">
         <Stat label="Accounts" value={num(d.users_total)} />
         <Stat label="Teams" value={num(teams)} />
