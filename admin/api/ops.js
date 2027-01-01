@@ -77,6 +77,8 @@ export default async function handler(req, res) {
         anonKey: !!process.env.SUPABASE_ANON_KEY,
         serviceKey: !!process.env.SUPABASE_SERVICE_ROLE_KEY,
         resendKey: !!process.env.RESEND_API_KEY,
+        anthropicKey: !!process.env.ANTHROPIC_API_KEY,
+        githubToken: !!process.env.GITHUB_TOKEN,
       })
     }
 
