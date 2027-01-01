@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   LayoutDashboard, Gauge, BookOpen, FlaskConical, Mail, Lightbulb, Activity, Users, TrendingUp,
-  ScrollText, Home, LogOut, Loader2, ShieldCheck, ShieldAlert, BarChart3, CreditCard, Lock, Wallet,
+  ScrollText, Home, LogOut, Loader2, ShieldCheck, ShieldAlert, BarChart3, CreditCard, Lock, Wallet, Network,
 } from 'lucide-react'
 import { supa, api } from './ops'
 import Overview from './pages/Overview'
@@ -20,6 +20,7 @@ import Privacy from './pages/Privacy'
 import EmailAgent from './pages/EmailAgent'
 import FeatureAgent from './pages/FeatureAgent'
 import Costs from './pages/Costs'
+import Architecture from './pages/Architecture'
 
 const IDLE_MINUTES = 30
 
@@ -35,6 +36,7 @@ export const PAGES = [
   { id: 'limits', label: 'Limits', icon: Gauge, about: "Each service's use against its plan limit: Supabase, Resend, Anthropic AI, YouTube. Warnings at 80% and 95%." },
   { id: 'trends', label: 'Trends', icon: TrendingUp, about: 'By plan: songs, sets, storage, and each AI feature for Pro and Ultimate.' },
   { id: 'tests', label: 'Tests', icon: FlaskConical, about: 'Run the smoke checks and see pass or fail, with history.' },
+  { id: 'architecture', label: 'Architecture', icon: Network, about: 'Tech stack, conceptual and solution architecture, and the top use cases traced through the system.' },
   { id: 'knowledge', label: 'Knowledge base', icon: BookOpen, about: 'Use-case articles, shared with the Support page and the email agent.' },
   { id: 'privacy', label: 'Privacy requests', icon: Lock, about: 'Requests to delete, copy or correct data, with the 30-day due date.' },
   { id: 'email', label: 'Email agent', icon: Mail, about: 'Support emails and form messages with drafted replies; you edit, approve and send.' },
@@ -148,6 +150,7 @@ export default function App() {
         {current.id === 'trends' && <Trends />}
         {current.id === 'tests' && <Tests />}
         {current.id === 'knowledge' && <Knowledge />}
+        {current.id === 'architecture' && <Architecture />}
         {current.id === 'privacy' && <Privacy />}
         {current.id === 'email' && <EmailAgent />}
         {current.id === 'features' && <FeatureAgent />}

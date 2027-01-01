@@ -55,5 +55,69 @@ export default [
     "plans": "AI-written Worship Leader Notes are part of Pro; writing your own is in every plan.",
     "order": 7,
     "body": "## Worship Leader Note\n\n1. Open the song and tap **Edit Song**, then go to **Details**.\n2. Under **Worship Leader Note**, choose **Create with AI** to have a note drafted from the song, or **Write my own**.\n3. Edit it any time. The note is saved with the song.\n\nIn a set, open the song in the Song Viewer and tap the note button to read it.\n\n## Band Note\n\nOn the same **Details** step, add a **Band Note** for the musicians: the feel, the intro, stops and builds. It also opens from a button in the Song Viewer.\n\n## Who sees notes\n\nA team admin can turn on **Only leaders see Worship Leader notes** in **Settings**. Then song notes and a set's Worship Leader Notes are hidden from others added to a set; admins and leaders still see them.\n"
+  },
+  {
+    "slug": "translate-lyrics",
+    "title": "Bilingual slides with AI Translate",
+    "summary": "Add an English translation to a song in another language, so the slides show both languages for a mixed congregation.",
+    "plans": "AI Translate is part of Pro.",
+    "order": 8,
+    "body": "## Translate a song\n\n1. Open the song and tap **Edit Song**, then go to the **Slides** step.\n2. Tap **Translate**. StaffList adds an English translation of the lyrics, line by line.\n3. Read it over and edit any line that doesn't sound right. Tap **Translate again** to start over.\n\n## How it shows\n\nThe translation is saved with the song and appears on its slides alongside the original lyrics, so people can sing in one language and follow along in the other.\n\n## Tips\n\n- Translate after the lyrics are final. If you change the lyrics later, translate again.\n- Smart Cleanup on the same step tidies messy lyrics first; the chords stay on their lines.\n"
+  },
+  {
+    "slug": "custom-slides",
+    "title": "Make a custom slide for announcements and Scripture",
+    "summary": "Add a designed slide to a set (a title, announcement, event, Scripture reading or info slide) by answering a few questions.",
+    "plans": "Custom Slide is part of Pro.",
+    "order": 9,
+    "body": "## Make one\n\n1. Open the set and tap **Add to Set**, then **Custom Slide**.\n2. Choose what kind of slide it is: **Title**, **Announcement**, **Event**, **Scripture** or **Info**.\n3. Answer a few questions, such as the event's date and place or the Scripture reference. AI writes and lays out the slide.\n4. Choose a look and background, change any words, and save.\n\n## Where it goes\n\nThe slide is added to the set where you are, and saved in the **Media** page's Content Library under **Custom Slides**, so you can use it again in another set.\n"
+  },
+  {
+    "slug": "content-library",
+    "title": "Keep images and files in the Content Library",
+    "summary": "Store background images, announcement slides and files on the Media page, sorted into folders, and add them to any set.",
+    "plans": "Every plan has a Content Library: 100 MB on Free, 500 MB on Solo, 1 GB on Pro and 5 GB on Ultimate.",
+    "order": 10,
+    "body": "## Add files\n\n1. Open **Media** from the menu.\n2. Upload photos or files. On an iPad or iPhone you can pick from your photos.\n3. Use **New folder** and **Manage folders** to keep things sorted, for example Backgrounds, Announcements and Custom Slides.\n\n## Use them in a set\n\nOpen a set and add a media item where you want it in the Run Order. It shows on screen when you present the set.\n\n## Keep within your storage\n\nMedia shows how much space you've used. Delete files you no longer need, or move to a larger plan if you need more room.\n"
+  },
+  {
+    "slug": "calendar-sync",
+    "title": "See your sets in Apple or Google Calendar",
+    "summary": "Subscribe to a private calendar link so the sets you lead or serve on appear in your phone's calendar and stay up to date.",
+    "plans": "Calendar sync is part of Pro.",
+    "order": 11,
+    "body": "## Turn it on\n\n1. Open **Settings** and find **Calendar sync**.\n2. Turn it on. StaffList makes your private subscription link.\n3. Tap the button for **Apple Calendar** or **Google Calendar**, or copy the link into another calendar app.\n\n## What you'll see\n\nEach set shows with its name, date, time and location. When a set changes in StaffList, your calendar picks up the change the next time it refreshes (calendar apps check every few hours).\n\n## Keep the link private\n\nAnyone with the link can see your set times. If you shared it by mistake, turn calendar sync off and on again to make a new link.\n"
+  },
+  {
+    "slug": "message-team",
+    "title": "Message your team",
+    "summary": "Send a quick note to everyone, or just the singers or the band, with ready-made messages for common updates.",
+    "plans": "Message Team is part of Pro.",
+    "order": 12,
+    "body": "## Send a message\n\n1. Open the **Team** page and tap **Message Team**.\n2. Choose who gets it: everyone, or filter by position (for example vocals or drums).\n3. Pick a ready-made message, such as **Songs added** or **Songs changed**, or write your own.\n4. Send.\n\n## How people get it\n\nTeam members with a StaffList account see it in their notifications bell. Everyone else gets it by email.\n"
+  },
+  {
+    "slug": "songbook-pdf",
+    "title": "Print your song library as a PDF songbook",
+    "summary": "Make one PDF of every song, with a cover, an index and one chord chart per page, to print or keep offline.",
+    "plans": "The songbook is part of Solo and Pro.",
+    "order": 13,
+    "body": "## Make the songbook\n\n1. Open **Settings** and choose **Export Song Library**.\n2. StaffList builds the PDF: a cover, an index, then one song per page with its title, artist, key, BPM, time signature, CCLI number and chord chart.\n3. Download it. In the iPad or iPhone app, the share sheet lets you save it to Files, print it or AirDrop it.\n\n## Good uses\n\n- A printed backup binder for the platform.\n- A copy for a musician who prefers paper.\n"
+  },
+  {
+    "slug": "song-filters-rotation",
+    "title": "Organize songs with filters and the Rotation List",
+    "summary": "Tag songs by language, theme and occasion, and keep a Rotation List of the songs your church sings now, so planning a set is quick.",
+    "plans": "Included in every plan.",
+    "order": 14,
+    "body": "## Tag a song\n\n1. Open the song, tap **Edit Song** and go to **Details**.\n2. Under **Song Filters**, set the **Language**, add **Themes** (for example grace or communion) and an **Occasion** (for example Christmas or Easter).\n3. Turn on **Rotation** to add it to your **Rotation List**.\n\n## Use the filters\n\n- In your song list, tap **Rotation List** or a theme, occasion or language to see only those songs.\n- When adding songs to a set, the same filter chips appear, so you can pick from the songs your team knows.\n\n## Tip\n\nKeep the Rotation List to the songs you sing today. Songs for special seasons can stay tagged with their occasion until the season comes round.\n"
+  },
+  {
+    "slug": "plans-and-billing",
+    "title": "Change your plan and manage billing",
+    "summary": "Subscribe to Solo or Pro on the web, update your card, change plans or cancel from the billing page.",
+    "plans": "Plans are chosen by a team admin.",
+    "order": 15,
+    "body": "## Subscribe\n\n1. On stafflist.app, open **Settings** and tap your plan to see **Plans**.\n2. Choose **Solo** or **Pro** and tap **Subscribe**. You pay securely with Stripe.\n3. Your team's plan changes within a minute of payment.\n\n## Manage billing\n\nFrom **Settings → Plans**, tap **Manage billing** (or **Open billing**) to open the billing page, where you can:\n\n- Update your card\n- Switch between Solo and Pro\n- Cancel. Your plan stays until the end of the period you've paid for, then moves to Free.\n\n## Good to know\n\n- Only a team admin can change the plan; others see who to ask.\n- Your songs and sets stay if you move to Free. Features that need a paid plan are locked until you subscribe again.\n"
   }
 ]
