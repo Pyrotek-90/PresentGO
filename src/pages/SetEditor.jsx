@@ -1,4 +1,5 @@
 import SetMessageBoard from '../components/sets/SetMessageBoard'
+import ExportSetDialog from '../components/sets/ExportSetDialog'
 import { needsReview } from '../lib/songReview'
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useParams, useNavigate, useLocation } from 'react-router-dom'
@@ -25,7 +26,7 @@ import { stripRepeat } from '../lib/repeat'
 import { extraTimes, timeText, TIME_NAMES, DEFAULT_MINUTES, daysBetween, addDays } from '../lib/setTimes'
 import {
   Plus, X, MonitorPlay, Music, Star, Megaphone, Square,
-  GripVertical, Trash2, ArrowLeft, Layers, FolderOpen, Pencil, CalendarPlus, MapPin, BookOpen, Repeat, ChevronDown, NotebookPen, Mic, Clock3,
+  GripVertical, Trash2, ArrowLeft, FileDown, Layers, FolderOpen, Pencil, CalendarPlus, MapPin, BookOpen, Repeat, ChevronDown, NotebookPen, Mic, Clock3,
 } from 'lucide-react'
 
 const ITEM_ICONS  = { song: Music, welcome: Star, announcement: Megaphone, blank: Square, media: FolderOpen, note: NotebookPen }
@@ -139,6 +140,7 @@ export default function SetEditor() {
   const [detailsError, setDetailsError] = useState(null)
   const [showAdd, setShowAdd]   = useState(false)
   const [confirmDeleteSet, setConfirmDeleteSet] = useState(false)
+  const [exporting, setExporting] = useState(false)
   const [loading, setLoading]   = useState(true)
 
   // Team assigned to this set (for choosing a lead singer per song); quietly empty if the team tables aren't set up.
@@ -612,6 +614,8 @@ export default function SetEditor() {
           <div className="flex items-center gap-1 shrink-0">
             <button onClick={downloadIcs} disabled={!set?.service_date} title={set?.service_date ? 'Download an event file for Apple, Google or Outlook calendar' : 'Add a date first'}
               className="hidden sm:flex btn-ghost items-center gap-1.5 text-sm !px-2.5 !py-1.5 disabled:opacity-40"><CalendarPlus size={14} /> Add to calendar</button>
+            <button onClick={() => setExporting(true)} disabled={setId === 'mock' || !set} title="Export the set as a PDF or JPEG service sheet" aria-label="Export set"
+              className="flex btn-ghost items-center gap-1.5 text-sm !px-2.5 !py-1.5 disabled:opacity-40"><FileDown size={14} /> <span className="hidden sm:inline">Export</span></button>
             {editable && <button onClick={deleteSet} disabled={setId === 'mock'}
               title={confirmDeleteSet ? 'Tap again to delete this set' : 'Delete set'} aria-label={confirmDeleteSet ? 'Tap again to delete this set' : 'Delete set'}
               className={`flex items-center justify-center h-8 w-8 rounded-lg transition-colors ${confirmDeleteSet ? 'bg-red-700 text-white' : 'text-muted hover:text-red-400 hover:bg-[#2e2e2e]'}`}>
@@ -904,6 +908,7 @@ export default function SetEditor() {
       {viewerOpen !== false && orderedSongs.length > 0 && <SetSongViewer entries={orderedSongs} startIndex={viewerOpen === true ? 0 : viewerOpen} showNotes={notesOk} onClose={() => setViewerOpen(false)}
         onSongChange={saved => setSongs(prev => ({ ...prev, [saved.id]: { ...prev[saved.id], metadata: saved.metadata } }))} />}
       {editSong && <SongEditor song={editSong} onClose={() => setEditSong(null)} onSaved={handleSongSaved} />}
+      {exporting && set && <ExportSetDialog set={set} onClose={() => setExporting(false)} />}
     </Layout>
   )
 }

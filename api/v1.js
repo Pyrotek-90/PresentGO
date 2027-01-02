@@ -44,6 +44,7 @@ const ROUTES = {
   'send-invites':      { load: () => import('./_handlers/send-invites.js') },
   'send-team-message': { load: () => import('./_handlers/send-team-message.js') },
   'export-songbook':   { load: () => import('./_handlers/export-songbook.js') },
+  'export-set':        { load: () => import('./_handlers/export-set.js') },
   'support':           { load: () => import('./_handlers/support.js') },
   'billing/checkout':  { load: () => import('./_handlers/billing.js'), action: 'checkout', auth: true },
   'billing/portal':    { load: () => import('./_handlers/billing.js'), action: 'portal', auth: true },

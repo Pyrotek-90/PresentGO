@@ -355,6 +355,7 @@ struct SetDetailView: View {
 
     private var canEdit: Bool { session.team(for: set)?.canEdit ?? false }
     @State private var showingBoard = false
+    @State private var showingExport = false
 
     var body: some View {
         itemList
@@ -365,6 +366,8 @@ struct SetDetailView: View {
             ToolbarItemGroup(placement: .primaryAction) {
                 HeaderIconButton("Message Board", systemImage: "bubble.left.and.bubble.right") { showingBoard = true }
                     .help("Message Board: messages for everyone on this set")
+                HeaderIconButton("Export", systemImage: "square.and.arrow.up") { showingExport = true }
+                    .help("Export the set as a PDF or JPEG service sheet")
                 HeaderIconButton("Song Viewer", systemImage: "book") { showingCharts = true }
                     .help("Song Viewer: step through the songs in order")
                     .disabled(!items.contains { $0.type == "song" })
@@ -379,6 +382,7 @@ struct SetDetailView: View {
             .headerIconItem()
         }
         .navigationDestination(isPresented: $showingBoard) { SetMessageBoardView(setID: set.id, setName: set.name) }
+        .sheet(isPresented: $showingExport) { ExportSetSheet(setID: set.id, setName: set.name) }
         .fullScreenCover(isPresented: $presenting) { PresenterView(set: set) }
         .fullScreenCover(isPresented: $showingCharts) { SetChartsView(set: set) }
         .fullScreenCover(isPresented: $usingRemote) { RemoteView(setID: set.id) }
@@ -1225,6 +1229,79 @@ struct AddLeaderNotesSheet: View {
         do {
             try await onAdd(toAdd)
             dismiss()
+        } catch {
+            self.error = AITools.message(for: error)
+        }
+    }
+}
+
+
+/// Set Details → Export: the set as a one-page service sheet (order of service with keys,
+/// arrangements, leads and band notes, and who's serving), as a PDF or a JPEG, to share or save.
+struct ExportSetSheet: View {
+    let setID: UUID
+    let setName: String
+    @Environment(\.dismiss) private var dismiss
+    @State private var format = "pdf"
+    @State private var team = true
+    @State private var band = true
+    @State private var busy = false
+    @State private var fileURL: URL?
+    @State private var error: String?
+
+    private struct ExportBody: Encodable { let set_id: String; let format: String; let team: Bool; let band: Bool }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Picker("File type", selection: $format) {
+                        Text("PDF").tag("pdf")
+                        Text("JPEG image").tag("jpeg")
+                    }
+                    .pickerStyle(.segmented)
+                    .onChange(of: format) { fileURL = nil }
+                } footer: {
+                    Text(format == "pdf" ? "Best for printing." : "Best for texting to the team.")
+                }
+                Section {
+                    Toggle("Who's Serving", isOn: $team).onChange(of: team) { fileURL = nil }
+                    Toggle("Band Notes", isOn: $band).onChange(of: band) { fileURL = nil }
+                } footer: {
+                    Text("A one-page sheet with the set's date, time and place, and the order of service with each song's key, arrangement and lead.")
+                }
+                Section {
+                    if let fileURL {
+                        ShareLink(item: fileURL) { Label("Share or Save \(format == "pdf" ? "PDF" : "JPEG")", systemImage: "square.and.arrow.up") }
+                    } else {
+                        Button { Task { await build() } } label: {
+                            HStack {
+                                Label("Create \(format == "pdf" ? "PDF" : "JPEG")", systemImage: format == "pdf" ? "doc.richtext" : "photo")
+                                if busy { Spacer(); ProgressView() }
+                            }
+                        }
+                        .disabled(busy)
+                    }
+                }
+                if let error { Section { Text(error).font(.footnote).foregroundStyle(.red) } }
+            }
+            .navigationTitle("Export Set")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { HeaderTextButton("Done") { dismiss() } }.headerIconItem() }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func build() async {
+        busy = true
+        error = nil
+        defer { busy = false }
+        do {
+            let data = try await StaffListAPI.shared.postData("export-set", ExportBody(set_id: setID.uuidString.lowercased(), format: format, team: team, band: band))
+            let safe = setName.components(separatedBy: CharacterSet(charactersIn: "/\\:?%*|\"<>")).joined().trimmingCharacters(in: .whitespaces)
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(safe.isEmpty ? "Set" : safe).\(format == "pdf" ? "pdf" : "jpg")")
+            try data.write(to: url, options: .atomic)
+            fileURL = url
         } catch {
             self.error = AITools.message(for: error)
         }
