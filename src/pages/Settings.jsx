@@ -3,7 +3,6 @@ import { LegalLinks } from './Legal'
 import CalendarSync from '../components/settings/CalendarSync'
 import OfflineMode from '../components/settings/OfflineMode'
 import MyTeams from '../components/settings/MyTeams'
-import TeamDetails from '../components/team/TeamDetails'
 import DeleteAccount from '../components/settings/DeleteAccount'
 import ExportLibrary from '../components/settings/ExportLibrary'
 import PlanMatrix from '../components/settings/PlanMatrix'
@@ -12,7 +11,7 @@ import { getPref, setPref } from '../lib/prefs'
 import { useTheme } from '../contexts/ThemeContext'
 import {
   Sun, Moon, Shield, ExternalLink,
-  Star, Music, Languages, Guitar, NotebookPen,
+  Star, Music, Languages, Guitar,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
@@ -143,10 +142,10 @@ export default function Settings() {
           </div>
 
           <CalendarSync />
+
+          <MembersTeams />
         </section>
 
-        {/* ── Team ─────────────────────────────────────────────────────── */}
-        <TeamSettings />
 
         {/* ── Licensing & Copyright ─────────────────────────────────────── */}
         <section className="space-y-3">
@@ -242,45 +241,11 @@ export default function Settings() {
   )
 }
 
-// Settings → Team: the current team's details and settings, and all my teams with their colors.
-function TeamSettings() {
-  const { legacy, church, churches, isEditor } = useChurch()
-  if (legacy || (!church && !churches.length)) return null
-  return (
-    <section className="space-y-3">
-      <h2 className="text-xs font-semibold text-muted uppercase tracking-wider">Team{church ? ` · ${church.name}` : ''}</h2>
-      {church && isEditor && <TeamDetails />}
-      <LeaderNotesSetting />
-      <MyTeams />
-    </section>
-  )
+// Team settings live on the Team page (Team Details). People who only serve on teams don't have
+// that page, so they pick their teams' calendar colors here.
+function MembersTeams() {
+  const { legacy, isEditor, churches } = useChurch()
+  if (legacy || isEditor || !churches.length) return null
+  return <MyTeams />
 }
 
-// Team setting (admins): only the team's leaders see Worship Leader notes — a song's notes in
-// the Song Viewer, and the set's Worship Leader Note items in the set list.
-function LeaderNotesSetting() {
-  const { church, isAdmin, legacy, setTeamDetails } = useChurch()
-  const [err, setErr] = useState(null)
-  if (legacy || !church || !isAdmin) return null
-  const on = !!church.details?.hide_leader_notes
-  const toggle = async () => {
-    setErr(null)
-    try { await setTeamDetails(church.id, { hide_leader_notes: !on }) } catch { setErr("Couldn't save — try again.") }
-  }
-  return (
-    <div className="card flex items-center justify-between gap-4">
-      <div className="flex items-center gap-3 min-w-0">
-        <NotebookPen size={18} className="text-accent-light shrink-0" />
-        <div className="min-w-0">
-          <p className="text-sm font-medium text-primary">Only leaders see Worship Leader notes</p>
-          <p className="text-xs text-muted">For {church.name}: song notes and the set's Worship Leader Notes are hidden from others added to a set. Admins and leaders still see them.
-            {err && <span className="text-red-400"> {err}</span>}</p>
-        </div>
-      </div>
-      <button onClick={toggle} aria-label="Only leaders see Worship Leader notes" aria-pressed={on}
-        className={`relative w-12 h-6 rounded-full transition-colors duration-200 shrink-0 ${on ? 'bg-accent' : 'bg-stone-400'}`}>
-        <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform duration-200 ${on ? 'translate-x-6' : 'translate-x-0'}`} />
-      </button>
-    </div>
-  )
-}

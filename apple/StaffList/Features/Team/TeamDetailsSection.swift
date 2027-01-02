@@ -11,6 +11,11 @@ struct TeamDetailsSection: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     /// In the Team Details sheet: always open, no collapsible header.
     var alwaysOpen = false
+    /// The team to edit; the team being shown when nil.
+    var team: Team? = nil
+    /// A plain header (the team's name) when always open.
+    var heading: String? = nil
+    private var target: Team? { team ?? session.currentTeam }
 
     @State private var name = ""
     @State private var details: [String: String] = [:]
@@ -22,7 +27,7 @@ struct TeamDetailsSection: View {
     private enum SaveState { case idle, saving, saved, failed }
     private static let fields = ["church_name", "contact_name", "contact_email", "contact_phone", "welcome"]
 
-    private var isAdmin: Bool { session.currentTeam?.role == "admin" }
+    private var isAdmin: Bool { target?.role == "admin" }
     private var dirty: Bool {
         guard let saved else { return false }
         return name != saved.name || Self.fields.contains { (details[$0] ?? "") != (saved.details[$0] ?? "") }
@@ -74,9 +79,9 @@ struct TeamDetailsSection: View {
                 }
             }
         } header: {
-            if !alwaysOpen { header }
+            if let heading { Text(heading) } else if !alwaysOpen { header }
         }
-        .task(id: session.currentTeam?.id) { await load() }
+        .task(id: target?.id) { await load() }
     }
 
     private var header: some View {
@@ -134,28 +139,31 @@ struct TeamDetailsSection: View {
         .accessibilityElement(children: .contain)
     }
 
-    private struct Row: Decodable { let name: String; let details: [String: String]? }
+    /// details also holds non-text settings (hide_leader_notes), so read it loosely.
+    private struct Row: Decodable { let name: String; let details: [String: AnyJSON]? }
 
     private func load() async {
-        guard let team = session.currentTeam, loadedFor != team.id else { return }
+        guard let team = target, loadedFor != team.id else { return }
         loadFailed = false
         guard let row: Row = try? await supabase.from("churches").select("name, details").eq("id", value: team.id).single().execute().value else {
             loadFailed = true
             return
         }
         var d: [String: String] = [:]
-        for k in Self.fields { d[k] = row.details?[k] ?? "" }
+        for k in Self.fields {
+            if case let .string(v)? = row.details?[k] { d[k] = v } else { d[k] = "" }
+        }
         name = row.name
         details = d
         saved = (row.name, d)
         loadedFor = team.id
         state = .idle
         // A brand-new team opens its details so they get filled in.
-        if !Self.fields.contains(where: { !(d[$0] ?? "").isEmpty }) { open = true }
+        if !alwaysOpen, !Self.fields.contains(where: { !(d[$0] ?? "").isEmpty }) { open = true }
     }
 
     private func save() async {
-        guard let team = session.currentTeam, let current = saved else { return }
+        guard let team = target, let current = saved else { return }
         state = .saving
         var d: JSONObject = [:]
         for k in Self.fields { d[k] = .string((details[k] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)) }
@@ -176,15 +184,117 @@ struct TeamDetailsSection: View {
     }
 }
 
-/// Team Details from the Team page's title-bar button.
+/// Team Details from the Team page's title-bar button: everything about the user's teams.
 struct TeamDetailsSheet: View {
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         NavigationStack {
-            Form { TeamDetailsSection(alwaysOpen: true) }
+            TeamSettingsForm()
                 .navigationTitle("Team Details")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .confirmationAction) { HeaderTextButton("Done") { dismiss() } }.headerIconItem() }
+        }
+    }
+}
+
+/// One screen for the user's teams. The team being shown comes first: its Team Details (Admins and
+/// Leaders), the user's calendar color for its sets, and whether members see Worship Leader notes
+/// (Admins). Then a section for each other team the user is on, with its color (and the notes
+/// switch where they're an Admin), and a way to switch to it.
+struct TeamSettingsForm: View {
+    @Environment(SessionStore.self) private var session
+
+    private var ordered: [Team] {
+        guard let current = session.currentTeam else { return session.teams }
+        return [current] + session.teams.filter { $0.id != current.id }
+    }
+    private func role(_ t: Team) -> String { t.role == "admin" ? "Admin" : t.canEdit ? "Leader" : "Member" }
+
+    var body: some View {
+        Form {
+            ForEach(ordered) { t in
+                let isCurrent = t.id == session.currentTeam?.id
+                if t.canEdit {
+                    TeamDetailsSection(alwaysOpen: true, team: t, heading: "\(t.name) · \(role(t))")
+                        .id(t.id)
+                }
+                Section {
+                    TeamColorRow(team: t)
+                    MembersSeeNotesRow(team: t)
+                    if !isCurrent {
+                        Button("Show \(t.name)") { session.currentTeamID = t.id }
+                    }
+                } header: {
+                    if !t.canEdit { Text("\(t.name) · \(role(t))") }
+                } footer: {
+                    if isCurrent && session.teams.count > 1 { Text("Your other teams are below.") }
+                }
+            }
+        }
+    }
+}
+
+/// The user's calendar color for one team's sets (only they see it).
+struct TeamColorRow: View {
+    @Environment(SessionStore.self) private var session
+    let team: Team
+    var body: some View {
+        let current = session.teamColorHex[team.id]?.lowercased()
+        VStack(alignment: .leading, spacing: 10) {
+            PrefLabel(icon: "paintpalette") {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Calendar Color")
+                    Text("Sets from \(team.name) show in this color on your calendar. Only you see it.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            HStack(spacing: 10) {
+                ForEach(SessionStore.teamColors, id: \.self) { hex in
+                    Button {
+                        Task { await session.setTeamColor(team.id, hex) }
+                    } label: {
+                        Circle().fill(Color(hex: hex) ?? .gray)
+                            .frame(width: 28, height: 28)
+                            .overlay {
+                                if current == hex { Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(.black.opacity(0.7)) }
+                            }
+                            .overlay(Circle().stroke(Color.white.opacity(current == hex ? 0.8 : 0.15), lineWidth: current == hex ? 2 : 1))
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Color \(SessionStore.teamColors.firstIndex(of: hex).map { $0 + 1 } ?? 0) for \(team.name)")
+                    .accessibilityAddTraits(current == hex ? .isSelected : [])
+                }
+            }
+            .padding(.leading, 26)
+        }
+        .padding(.vertical, 2)
+    }
+}
+
+/// Team setting (Admins): whether everyone added to a set sees Worship Leader notes (a song's notes
+/// in the Song Viewer and the set's Worship Leader Note items). Off: only Admins and Leaders see them.
+struct MembersSeeNotesRow: View {
+    @Environment(SessionStore.self) private var session
+    let team: Team
+    @State private var error: String?
+
+    var body: some View {
+        if team.role == "admin" {
+            Toggle(isOn: Binding(get: { !session.leaderNotesHidden.contains(team.id) }, set: { membersSee in
+                Task {
+                    error = nil
+                    do { try await session.setLeaderNotesHidden(!membersSee, team: team.id) } catch { self.error = "Couldn't save. Try again." }
+                }
+            })) {
+                PrefLabel(icon: "note.text") {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Members See Worship Leader Notes")
+                        Text("Song notes and the set's Worship Leader Notes, for everyone in a set. Off: only Admins and Leaders.")
+                            .font(.caption).foregroundStyle(.secondary)
+                        if let error { Text(error).font(.caption).foregroundStyle(.red) }
+                    }
+                }
+            }
         }
     }
 }

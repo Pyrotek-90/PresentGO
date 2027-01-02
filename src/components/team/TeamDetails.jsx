@@ -1,19 +1,84 @@
 import { useEffect, useState } from 'react'
-import { ChevronDown, Info } from 'lucide-react'
+import { ChevronDown, Info, Check, Palette, NotebookPen } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../contexts/AuthContext'
 import { useChurch } from '../../contexts/ChurchContext'
 import { formatPhone, formatPhoneTyping } from '../../lib/phone'
+import { TEAM_COLORS, dotStyle } from '../../lib/teamColors'
 
 // church_name is shown as Organization. (Rehearsals now live on each set.)
 const FIELDS = ['church_name', 'contact_name', 'contact_email', 'contact_phone', 'welcome']
 const KEY = 'stafflist.teamDetailsOpen'
 
-// Team page: the details every invitation email carries (organization, contact, a
-// welcome note). Admins also rename the team here.
+// Team page → Team Details: for this team, the details every invitation email carries
+// (organization, contact, a welcome note; Admins also rename the team), this person's calendar
+// color for its sets, and whether members see Worship Leader notes. Then a section for each
+// other team this person is on, with its color (and the notes switch where they're an Admin).
+
+const roleOf = c => (c.role === 'admin' ? 'Admin' : c.editor ? 'Leader' : 'Member')
+
+function ColorRow({ c }) {
+  const { teamColor, setTeamColor } = useChurch()
+  const color = teamColor(c.id)
+  return (
+    <div className="flex items-start gap-3">
+      <Palette size={16} className="text-accent-light shrink-0 mt-0.5" />
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-medium text-primary">Calendar color</p>
+        <p className="text-xs text-muted">{c.name}'s sets show in this color on your Sets calendar and list and in its calendar subscription. Only you see your colors.</p>
+        <div className="flex flex-wrap gap-2 mt-2" role="radiogroup" aria-label={`Calendar color for ${c.name}`}>
+          {TEAM_COLORS.map(h => (
+            <button key={h} type="button" role="radio" aria-checked={h === color} onClick={() => setTeamColor(c.id, h)}
+              aria-label={`Use this color${h === color ? ' (current)' : ''}`}
+              className="w-8 h-8 rounded-full flex items-center justify-center ring-1 ring-white/10 hover:ring-white/60" style={dotStyle(h)}>
+              {h === color && <Check size={15} className="text-black/70" />}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function NotesRow({ c }) {
+  const { setTeamDetails } = useChurch()
+  const [err, setErr] = useState(null)
+  if (c.role !== 'admin') return null
+  const membersSee = !c.details?.hide_leader_notes
+  const toggle = async () => {
+    setErr(null)
+    try { await setTeamDetails(c.id, { hide_leader_notes: membersSee }) } catch { setErr("Couldn't save. Try again.") }
+  }
+  return (
+    <div className="flex items-start justify-between gap-4">
+      <div className="flex items-start gap-3 min-w-0">
+        <NotebookPen size={16} className="text-accent-light shrink-0 mt-0.5" />
+        <div className="min-w-0">
+          <p className="text-sm font-medium text-primary">Members see Worship Leader notes</p>
+          <p className="text-xs text-muted">Song notes in the Song Viewer and the set's Worship Leader Notes, for everyone added to a set. When off, only Admins and Leaders see them.
+            {err && <span className="text-red-400"> {err}</span>}</p>
+        </div>
+      </div>
+      <button onClick={toggle} aria-label="Members see Worship Leader notes" aria-pressed={membersSee}
+        className={`relative w-12 h-6 rounded-full transition-colors duration-200 shrink-0 ${membersSee ? 'bg-accent' : 'bg-stone-400'}`}>
+        <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform duration-200 ${membersSee ? 'translate-x-6' : 'translate-x-0'}`} />
+      </button>
+    </div>
+  )
+}
+
+// Color and notes for one team (used for this team and each of the others).
+export function TeamPrefs({ c }) {
+  return (
+    <div className="space-y-4">
+      <ColorRow c={c} />
+      <NotesRow c={c} />
+    </div>
+  )
+}
 export default function TeamDetails() {
   const { user } = useAuth()
-  const { legacy, church, isAdmin, unitLabel, refresh } = useChurch()
+  const { legacy, church, churches, isAdmin, unitLabel, refresh } = useChurch()
   const [open, setOpen] = useState(() => { try { return localStorage.getItem(KEY) === '1' } catch { return false } })
   const [name, setName] = useState('')
   const [d, setD] = useState({})
@@ -49,7 +114,9 @@ export default function TeamDetails() {
     if (isAdmin && name.trim() !== saved.name) refresh()
   }
 
-  const summary = [d.church_name, d.contact_name].filter(Boolean).join(' · ') || 'Add your organization and contact for invitation emails'
+  const others = churches.length - 1
+  const summary = ([d.church_name, d.contact_name].filter(Boolean).join(' · ') || 'Add your organization and contact for invitation emails')
+    + (others > 0 ? ` · colors for ${others} more team${others === 1 ? '' : 's'}` : '')
   const label = unitLabel.toLowerCase()
 
   return (
@@ -98,6 +165,15 @@ export default function TeamDetails() {
             {state === 'saved' && !dirty && <span className="text-xs text-green-400">Saved</span>}
             {state === 'error' && <span className="text-xs text-red-400">Could not save. Please try again.</span>}
           </div>
+          <div className="border-t border-border pt-4">
+            <TeamPrefs c={churches.find(x => x.id === church.id) || church} />
+          </div>
+          {churches.filter(x => x.id !== church.id).map(x => (
+            <div key={x.id} className="border-t border-border pt-4 space-y-3">
+              <p className="text-sm font-semibold text-primary">{x.name} <span className="text-xs font-normal text-muted">· {roleOf(x)}</span></p>
+              <TeamPrefs c={x} />
+            </div>
+          ))}
         </div>
       )}
     </section>

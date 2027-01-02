@@ -101,44 +101,28 @@ struct SettingsView: View {
                     Text("Preferences")
                 }
 
-                // MARK: Team (the current team's settings, and all my teams)
-                if let team = session.currentTeam {
-                    Section {
-                        if team.canEdit {
-                            NavigationLink { TeamDetailsPage() } label: {
-                                PrefLabel(icon: "building.2") {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text("Team Details")
-                                        Text("Organization, contact and welcome note, shown in every invitation.")
-                                            .font(.caption).foregroundStyle(.secondary)
-                                    }
-                                }
-                            }
-                        }
-                        LeaderNotesSettingRow()
-                        if !session.teams.isEmpty {
-                            // Each team with its color right here; tap to change colors or switch teams.
-                            NavigationLink { MyTeamsView() } label: {
-                                HStack(alignment: .firstTextBaseline) {
-                                    PrefLabel(icon: "person.3") { Text("My Teams") }
-                                    Spacer(minLength: 12)
-                                    VStack(alignment: .trailing, spacing: 4) {
-                                        ForEach(session.teams) { t in
-                                            HStack(spacing: 6) {
-                                                Text(t.name).lineLimit(1)
-                                                    .foregroundStyle(t.id == session.currentTeam?.id ? .primary : .secondary)
-                                                Circle().fill(session.teamColor(t.id)).frame(width: 12, height: 12)
-                                            }
-                                            .font(.subheadline)
+                // Team settings live on the Team page (Team Details). People who only serve on
+                // teams don't have that page, so their teams and colors are here.
+                if !(session.currentTeam?.canEdit ?? false), !session.teams.isEmpty {
+                    Section("Teams") {
+                        NavigationLink {
+                            TeamSettingsForm().navigationTitle("My Teams").squaredBackButton()
+                        } label: {
+                            HStack(alignment: .firstTextBaseline) {
+                                PrefLabel(icon: "person.3") { Text("My Teams") }
+                                Spacer(minLength: 12)
+                                VStack(alignment: .trailing, spacing: 4) {
+                                    ForEach(session.teams) { t in
+                                        HStack(spacing: 6) {
+                                            Text(t.name).lineLimit(1)
+                                                .foregroundStyle(t.id == session.currentTeam?.id ? .primary : .secondary)
+                                            Circle().fill(session.teamColor(t.id)).frame(width: 12, height: 12)
                                         }
+                                        .font(.subheadline)
                                     }
                                 }
                             }
-                            .accessibilityLabel("My Teams: " + session.teams.map(\.name).joined(separator: ", "))
-                            .accessibilityHint("Change team colors or switch teams")
                         }
-                    } header: {
-                        Text("Team · \(team.name)")
                     }
                 }
 
@@ -382,15 +366,6 @@ struct MyTeamsView: View {
 }
 
 // MARK: - Team details
-
-/// Team Details from Settings → Team: the same editor as the Team page's Team Details.
-struct TeamDetailsPage: View {
-    var body: some View {
-        Form { TeamDetailsSection(alwaysOpen: true) }
-            .navigationTitle("Team Details")
-            .navigationBarTitleDisplayMode(.inline)
-    }
-}
 
 // (Older Team Details form, no longer opened from anywhere.)
 
@@ -838,33 +813,6 @@ struct PrefLabel<Content: View>: View {
             content.lineLimit(2)
         } else {
             Label { content } icon: { Image(systemName: icon) }
-        }
-    }
-}
-
-/// Team setting (admins): only the team's leaders see Worship Leader notes — a song's notes in the
-/// Song Viewer and the set's Worship Leader Note items (like LeaderNotesSetting in Settings.jsx).
-struct LeaderNotesSettingRow: View {
-    @Environment(SessionStore.self) private var session
-    @State private var error: String?
-
-    var body: some View {
-        if let team = session.currentTeam, team.role == "admin" {
-            Toggle(isOn: Binding(get: { session.leaderNotesHidden.contains(team.id) }, set: { on in
-                Task {
-                    error = nil
-                    do { try await session.setLeaderNotesHidden(on, team: team.id) } catch { self.error = "Couldn't save — try again." }
-                }
-            })) {
-                PrefLabel(icon: "note.text") {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Only Leaders See Worship Leader Notes")
-                        Text("For \(team.name): song notes and the set's Worship Leader Notes are hidden from others added to a set. Admins and leaders still see them.")
-                            .font(.caption).foregroundStyle(.secondary)
-                        if let error { Text(error).font(.caption).foregroundStyle(.red) }
-                    }
-                }
-            }
         }
     }
 }
