@@ -4,7 +4,7 @@ import { useAuth } from '../../contexts/AuthContext'
 import { useChurch } from '../../contexts/ChurchContext'
 import { useUpgrade, locked } from '../../contexts/UpgradeContext'
 import { leaderNoteOf } from '../../lib/songNotes'
-import { writeLeaderNote, saveSongMeta } from '../songs/SongNotes'
+import { writeLeaderNote, saveSongMeta, LeaderNoteSheet } from '../songs/SongNotes'
 import { X, Music, Star, Megaphone, Search, Plus, FolderOpen, Monitor, Sparkles, Image, Folder, Upload, Loader2, Trash2, Filter, NotebookPen, Check } from 'lucide-react'
 import { filesToSlideImages } from '../../lib/importSlides'
 import ContentPicker from './ContentPicker'
@@ -43,7 +43,13 @@ export default function AddItemModal({ onClose, onAdd, onAddNotes, setSongs: set
   const [songFilters, setSongFilters] = useState([])   // e.g. ['rotation', 'theme:Praise', 'occ:Easter', 'lang:Hindi']
 
   // Worship Leader Notes
-  const [notePick, setNotePick] = useState(() => setSongItems.filter(s => !s.hasNote).map(s => s.itemId))
+  // Songs whose note is ready (saved on the song, or written here) are picked; songs missing a
+  // note are listed so the leader writes just those (with AI or by hand).
+  const [written, setWritten] = useState({})          // itemId → note written in this dialog
+  const [writingFor, setWritingFor] = useState(null)  // itemId being written by AI
+  const [ownFor, setOwnFor] = useState(null)          // the song item being written by hand
+  const noteOf = s => written[s.itemId] || leaderNoteOf(s.song?.metadata)
+  const [notePick, setNotePick] = useState(() => setSongItems.filter(s => !s.hasNote && leaderNoteOf(s.song?.metadata)).map(s => s.itemId))
   const [noteBusy, setNoteBusy] = useState(null)
   const [noteErr, setNoteErr] = useState(null)
   const [noteEdit, setNoteEdit] = useState(item?.type === 'note' ? {
@@ -122,34 +128,31 @@ export default function AddItemModal({ onClose, onAdd, onAddNotes, setSongs: set
     onClose()
   }
 
-  const noteNeedsAI = setSongItems.some(s => notePick.includes(s.itemId) && !leaderNoteOf(s.song?.metadata))
-  const writeNotes = async () => {
-    const picked = setSongItems.filter(s => notePick.includes(s.itemId))
-    if (!picked.length) return
+  // Keep a note written here, and save it to the song so it's ready next time.
+  const keepNote = async (s, note) => {
+    setWritten(w => ({ ...w, [s.itemId]: note }))
+    setNotePick(p => (p.includes(s.itemId) ? p : [...p, s.itemId]))
+    if (s.song?.id && isEditor) { try { await saveSongMeta(s.song.id, { leader_note: note }) } catch { /* the set still gets it */ } }
+  }
+  const writeWithAI = async list => {
     setNoteErr(null)
-    const notes = []
-    try {
-      for (let i = 0; i < picked.length; i++) {
-        const s = picked[i]
-        // The song's saved note is used as it is; otherwise AI writes one and it's saved to the song.
-        let note = leaderNoteOf(s.song?.metadata)
-        if (!note) {
-          setNoteBusy(`Writing note ${i + 1} of ${picked.length}: ${s.title}…`)
-          note = await writeLeaderNote({ title: s.title, artist: s.artist, lyrics: s.song?.raw_lyrics || '' })
-          if (s.song?.id && isEditor) { try { await saveSongMeta(s.song.id, { leader_note: note }) } catch { /* the set still gets it */ } }
-        }
-        const json = note
-        notes.push({ songItemId: s.itemId, content: { song_id: s.song?.id || null, song_title: s.title, song_artist: s.artist, ...json } })
-      }
-      setNoteBusy('Adding to the set…')
-      await onAddNotes(notes)
-      onClose()
-    } catch (e) {
-      // Keep any notes already written so the work isn't lost.
-      if (notes.length) { try { await onAddNotes(notes) } catch { /* reported below */ } }
-      setNoteErr(`${e.message || 'Something went wrong'}${notes.length ? ` (${notes.length} note${notes.length > 1 ? 's were' : ' was'} added).` : ''}`)
-      setNoteBusy(null)
+    for (let i = 0; i < list.length; i++) {
+      const s = list[i]
+      setWritingFor(s.itemId)
+      setNoteBusy(list.length > 1 ? `Writing note ${i + 1} of ${list.length}: ${s.title}…` : `Writing the note for ${s.title}…`)
+      try { await keepNote(s, await writeLeaderNote({ title: s.title, artist: s.artist, lyrics: s.song?.raw_lyrics || '' })) }
+      catch (e) { setNoteErr(e.message || 'Could not write the note.'); break }
     }
+    setWritingFor(null); setNoteBusy(null)
+  }
+  const addNotes = async () => {
+    const picked = setSongItems.filter(s => notePick.includes(s.itemId) && noteOf(s))
+    if (!picked.length) return
+    setNoteErr(null); setNoteBusy('Adding to the set…')
+    try {
+      await onAddNotes(picked.map(s => ({ songItemId: s.itemId, content: { song_id: s.song?.id || null, song_title: s.title, song_artist: s.artist, ...noteOf(s) } })))
+      onClose()
+    } catch (e) { setNoteErr(e.message || 'Something went wrong'); setNoteBusy(null) }
   }
 
   const saveNoteEdit = () => {
@@ -366,31 +369,81 @@ export default function AddItemModal({ onClose, onAdd, onAddNotes, setSongs: set
                 <button onClick={() => setType('song')} className="btn-secondary text-sm mt-2">Add a song</button>
               </div>
             ) : (
-              <div className="space-y-2">
-                <p className="text-xs text-muted leading-snug">Each song's saved Worship Leader Note goes just before it — a summary, a reflection and 2–3 Scripture verses. Songs without one get a note written by AI, saved to the song so it's ready next time. Shown in the Song Viewer (not on the TV).</p>
-                <div className="rounded-xl border border-border bg-card overflow-hidden">
-                  <ul className="divide-y divide-border/60">
-                    {setSongItems.map(s => {
-                      const on = notePick.includes(s.itemId)
-                      return (
-                        <li key={s.itemId}>
+              <div className="space-y-3">
+                <p className="text-xs text-muted leading-snug">Each song's Worship Leader Note goes just before it in the set (shown in the Song Viewer, not on the TV). Notes already saved on a song are used as they are; only the songs missing one need a note.</p>
+                {(() => {
+                  const ready = setSongItems.filter(s => !s.hasNote && noteOf(s))
+                  const missing = setSongItems.filter(s => !s.hasNote && !noteOf(s))
+                  const inSet = setSongItems.filter(s => s.hasNote)
+                  const row = (s, right) => {
+                    const on = notePick.includes(s.itemId)
+                    return (
+                      <li key={s.itemId} className="flex items-center gap-2.5 px-3 py-2 text-sm">
+                        {right === 'check' ? (
                           <button onClick={() => setNotePick(p => (on ? p.filter(x => x !== s.itemId) : [...p, s.itemId]))} aria-pressed={on} disabled={!!noteBusy}
-                            className="w-full flex items-center gap-2.5 px-3 py-2 text-left text-sm hover:bg-[#1a1a1a] transition-colors">
-                            <span className={`w-4 h-4 shrink-0 rounded border flex items-center justify-center ${on ? 'bg-accent border-accent text-white' : 'border-[#555]'}`}>{on && <Check size={11} />}</span>
-                            <span className="min-w-0 flex-1 truncate"><span className="font-medium">{s.title}</span>{s.artist && <span className="text-xs text-muted"> · {s.artist}</span>}</span>
-                            {s.hasNote ? <span className="shrink-0 text-[10px] text-amber-300/90">{on ? 'Will replace note' : 'Has a note'}</span>
-                              : leaderNoteOf(s.song?.metadata) && <span className="shrink-0 text-[10px] text-green-300/90">Saved note</span>}
+                            aria-label={`${on ? 'Leave out' : 'Add'} the note for ${s.title}`}
+                            className={`w-4 h-4 shrink-0 rounded border flex items-center justify-center ${on ? 'bg-accent border-accent text-white' : 'border-[#555]'}`}>{on && <Check size={11} />}</button>
+                        ) : <NotebookPen size={14} className="shrink-0 text-muted" />}
+                        <span className="min-w-0 flex-1 truncate"><span className="font-medium">{s.title}</span>{s.artist && <span className="text-xs text-muted"> · {s.artist}</span>}</span>
+                        {right === 'missing' ? (
+                          <span className="flex items-center gap-1.5 shrink-0">
+                            <button onClick={() => requirePro('AI Worship Leader Notes') && writeWithAI([s])} disabled={!!noteBusy}
+                              className={`h-7 px-2 rounded-lg border border-accent/50 bg-accent/10 text-[11px] font-medium text-accent-light hover:bg-accent/20 flex items-center gap-1 disabled:opacity-40 ${locked(pro)}`}>
+                              {writingFor === s.itemId ? <Loader2 size={11} className="animate-spin" /> : <Sparkles size={11} />} AI
+                            </button>
+                            <button onClick={() => setOwnFor(s)} disabled={!!noteBusy}
+                              className="h-7 px-2 rounded-lg border border-border text-[11px] text-muted hover:text-[#f5f5f5] flex items-center gap-1 disabled:opacity-40"><Plus size={11} /> Write</button>
+                          </span>
+                        ) : right === 'check' ? (
+                          <span className={`shrink-0 text-[10px] ${written[s.itemId] ? 'text-green-300/90' : 'text-muted'}`}>{written[s.itemId] ? 'Written now' : 'Saved note'}</span>
+                        ) : <span className="shrink-0 text-[10px] text-muted">{on ? 'Will be replaced' : 'In the set'}</span>}
+                      </li>
+                    )
+                  }
+                  return (
+                    <>
+                      {missing.length > 0 && (
+                        <div className="rounded-xl border border-amber-400/30 bg-card overflow-hidden">
+                          <div className="flex items-center gap-2 px-3 py-2 border-b border-border/60">
+                            <p className="text-xs font-semibold text-amber-300 mr-auto">Missing a note · {missing.length}</p>
+                            {missing.length > 1 && (
+                              <button onClick={() => requirePro('AI Worship Leader Notes') && writeWithAI(missing)} disabled={!!noteBusy}
+                                className={`h-7 px-2 rounded-lg border border-accent/50 bg-accent/10 text-[11px] font-medium text-accent-light hover:bg-accent/20 flex items-center gap-1 disabled:opacity-40 ${locked(pro)}`}><Sparkles size={11} /> Write all with AI</button>
+                            )}
+                          </div>
+                          <ul className="divide-y divide-border/60">{missing.map(s => row(s, 'missing'))}</ul>
+                        </div>
+                      )}
+                      {ready.length > 0 && (
+                        <div className="rounded-xl border border-border bg-card overflow-hidden">
+                          <p className="text-xs font-semibold text-muted px-3 py-2 border-b border-border/60">Ready · {ready.length}</p>
+                          <ul className="divide-y divide-border/60">{ready.map(s => row(s, 'check'))}</ul>
+                        </div>
+                      )}
+                      {inSet.length > 0 && (
+                        <div className="rounded-xl border border-border bg-card overflow-hidden">
+                          <p className="text-xs font-semibold text-muted px-3 py-2 border-b border-border/60">Already in the set · {inSet.length}</p>
+                          <ul className="divide-y divide-border/60">{inSet.map(s => row(s, noteOf(s) ? 'check' : 'inset'))}</ul>
+                        </div>
+                      )}
+                      {noteErr && <p className="text-xs text-red-400">{noteErr}</p>}
+                      {(() => {
+                        const n = setSongItems.filter(s => notePick.includes(s.itemId) && noteOf(s)).length
+                        return (
+                          <button onClick={addNotes} disabled={!n || !!noteBusy} className="btn-primary w-full flex items-center justify-center gap-2 disabled:opacity-50">
+                            {noteBusy ? <><Loader2 size={15} className="animate-spin" /> <span className="truncate">{noteBusy}</span></>
+                              : <><NotebookPen size={15} /> {n ? `Add ${n} Worship Leader Note${n > 1 ? 's' : ''}` : missing.length ? 'Write the missing notes above' : 'Nothing to add'}</>}
                           </button>
-                        </li>
-                      )
-                    })}
-                  </ul>
-                </div>
-                {noteErr && <p className="text-xs text-red-400">{noteErr}</p>}
-                <button onClick={() => (!noteNeedsAI || requirePro('AI Worship Leader Notes')) && writeNotes()} disabled={pro && (!notePick.length || !!noteBusy)} className={`btn-primary w-full flex items-center justify-center gap-2 disabled:opacity-50 ${locked(pro)}`}>
-                  {noteBusy ? <><Loader2 size={15} className="animate-spin" /> <span className="truncate">{noteBusy}</span></>
-                    : <><NotebookPen size={15} /> {notePick.length ? `Write ${notePick.length} Worship Leader Note${notePick.length > 1 ? 's' : ''}` : 'Pick songs above'}</>}
-                </button>
+                        )
+                      })()}
+                    </>
+                  )
+                })()}
+                {ownFor && (
+                  <LeaderNoteSheet note={{ summary: '', reflection: '', verses: [] }} title={ownFor.title} artist={ownFor.artist} canEdit startEditing
+                    onSave={async note => { if (note.summary || note.reflection || note.verses.length) { await keepNote(ownFor, note) } setOwnFor(null) }}
+                    onClose={() => setOwnFor(null)} />
+                )}
               </div>
             )
           )}

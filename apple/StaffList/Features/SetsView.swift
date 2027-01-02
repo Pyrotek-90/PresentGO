@@ -349,7 +349,7 @@ struct SetDetailView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     enum SheetKind: String, Identifiable {
-        case addSong, announcement, details, media, customSlide
+        case addSong, announcement, details, media, customSlide, notes
         var id: String { rawValue }
     }
 
@@ -473,6 +473,12 @@ struct SetDetailView: View {
             MediaLibraryView(onPick: { media in Task { await add(type: "media", content: media.setItemContent) } })
         case .customSlide:
             CustomSlideSheet(churchID: set.churchId) { content in await add(type: "media", content: content) }
+        case .notes:
+            AddLeaderNotesSheet(entries: noteTargets, canSaveToSong: canEdit, isPro: session.team(for: set)?.isPaid ?? false,
+                                onSaved: { id, n in
+                                    if var updated = songs[id] { updated.metadata?.leaderNote = n; songs[id] = updated }
+                                },
+                                onAdd: { picked in try await addNotes(picked) })
         }
     }
 
@@ -621,7 +627,9 @@ struct SetDetailView: View {
             }
             Button("Add Media", systemImage: "photo.on.rectangle") { sheet = .media }
             if session.team(for: set)?.isPaid ?? false {
-                Button("Add Worship Leader Notes", systemImage: "text.quote") { Task { await addNotes() } }
+                Button("Add Worship Leader Notes", systemImage: "text.quote") {
+                    if noteTargets.isEmpty { error = "Every song in this set already has a note." } else { sheet = .notes }
+                }
             }
             Button("Add Blank Slide", systemImage: "rectangle") { Task { await add(type: "blank", content: JSONObject()) } }
         } label: {
@@ -726,46 +734,34 @@ struct SetDetailView: View {
         return c
     }
 
-    /// Worship Leader Notes for songs that don't have one in the set yet, each placed just before its
-    /// song: the song's saved note, or one AI writes (and saves to the song).
-    private func addNotes() async {
+    /// Song items that don't have a Worship Leader Note in the set yet.
+    private var noteTargets: [AddLeaderNotesSheet.Entry] {
         var noted = Set<String>()
         for item in items where item.type == "note" { if let s = item.content["song_id"]?.stringValue { noted.insert(s.lowercased()) } }
-        let targets = items.filter { $0.type == "song" && $0.songId != nil && !noted.contains($0.songId!.uuidString.lowercased()) }
-        guard !targets.isEmpty else { error = "Every song in this set already has a note."; return }
-        for target in targets {
-            guard let id = target.songId, let song = songs[id] else { continue }
-            do {
-                // The song's saved note is used as it is; otherwise AI writes one and it's saved to the song.
-                let n: LeaderNote
-                if let saved = song.metadata?.savedLeaderNote {
-                    n = saved
-                } else {
-                    n = try await SongNotes.write(title: song.title, artist: song.artist ?? "", lyrics: song.rawLyrics ?? "")
-                    if canEdit { try? await SongNotes.save(songID: id, ["leader_note": n.json]) }
-                    var updated = song
-                    updated.metadata?.leaderNote = n
-                    songs[id] = updated
-                }
-                var content: JSONObject = [:]
-                content["song_id"] = .string(id.uuidString.lowercased())
-                content["song_title"] = .string(song.title)
-                content["song_artist"] = .string(song.artist ?? "")
-                content["summary"] = .string(n.summary)
-                content["reflection"] = .string(n.reflection)
-                content["verses"] = .array(n.verses.map { v in .object(["reference": .string(v.reference), "text": .string(v.text)]) })
-                guard let at = items.firstIndex(where: { $0.id == target.id }) else { continue }
-                let row = NewSetItem(set_id: set.id, type: "note", content: content, position: items[at].position)
-                let saved: SetItem = try await supabase.from("set_items").insert(row).select(SetItem.columns).single().execute().value
-                items.insert(saved, at: at)
-                for i in items.indices where i > at {
-                    items[i].position += 1
-                    let patch: JSONObject = ["position": .integer(items[i].position)]
-                    try await supabase.from("set_items").update(patch).eq("id", value: items[i].id).execute()
-                }
-            } catch {
-                self.error = AITools.message(for: error)
-                return
+        return items.compactMap { item in
+            guard item.type == "song", let id = item.songId, !noted.contains(id.uuidString.lowercased()), let song = songs[id] else { return nil }
+            return AddLeaderNotesSheet.Entry(id: item.id, song: song)
+        }
+    }
+
+    /// Puts each picked note just before its song item.
+    private func addNotes(_ picked: [(itemID: UUID, note: LeaderNote)]) async throws {
+        for (itemID, n) in picked {
+            guard let at = items.firstIndex(where: { $0.id == itemID }), let id = items[at].songId, let song = songs[id] else { continue }
+            var content: JSONObject = [:]
+            content["song_id"] = .string(id.uuidString.lowercased())
+            content["song_title"] = .string(song.title)
+            content["song_artist"] = .string(song.artist ?? "")
+            content["summary"] = .string(n.summary)
+            content["reflection"] = .string(n.reflection)
+            content["verses"] = .array(n.verses.map { v in .object(["reference": .string(v.reference), "text": .string(v.text)]) })
+            let row = NewSetItem(set_id: set.id, type: "note", content: content, position: items[at].position)
+            let saved: SetItem = try await supabase.from("set_items").insert(row).select(SetItem.columns).single().execute().value
+            items.insert(saved, at: at)
+            for i in items.indices where i > at {
+                items[i].position += 1
+                let patch: JSONObject = ["position": .integer(items[i].position)]
+                try await supabase.from("set_items").update(patch).eq("id", value: items[i].id).execute()
             }
         }
     }
@@ -1089,4 +1085,144 @@ struct ItemLabel: View {
 /// spacing, with every row at least as tall as the Program's item icon.
 enum SetRowMetrics {
     static let minHeight: CGFloat = 30
+}
+
+
+/// Add Item → Worship Leader Notes: the notes already saved on each song are ready to add; only the
+/// songs missing a note are listed to write (with AI, or by hand). New notes are saved to the song.
+struct AddLeaderNotesSheet: View {
+    struct Entry: Identifiable { let id: UUID; let song: Song }   // id: the song's set item
+    let entries: [Entry]
+    let canSaveToSong: Bool
+    let isPro: Bool
+    var onSaved: (UUID, LeaderNote) -> Void
+    var onAdd: ([(itemID: UUID, note: LeaderNote)]) async throws -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var written: [UUID: LeaderNote] = [:]
+    @State private var picked: Set<UUID> = []
+    @State private var writing: UUID?
+    @State private var adding = false
+    @State private var own: Entry?
+    @State private var error: String?
+    @State private var started = false
+
+    private func note(_ e: Entry) -> LeaderNote? { written[e.id] ?? e.song.metadata?.savedLeaderNote }
+    private var missing: [Entry] { entries.filter { note($0) == nil } }
+    private var ready: [Entry] { entries.filter { note($0) != nil } }
+    private var toAdd: [(itemID: UUID, note: LeaderNote)] { ready.filter { picked.contains($0.id) }.compactMap { e in note(e).map { (itemID: e.id, note: $0) } } }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Text("Each song's note goes just before it in the set (shown in the Song Viewer, not on the TV). Notes already saved on a song are used as they are; only the songs missing one need a note.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                if !missing.isEmpty {
+                    Section {
+                        ForEach(missing) { e in
+                            HStack(spacing: 8) {
+                                songLabel(e)
+                                Spacer(minLength: 4)
+                                Button { Task { await writeAI([e]) } } label: {
+                                    if writing == e.id { ProgressView().controlSize(.small) } else { Label("AI", systemImage: "sparkles") }
+                                }
+                                .buttonStyle(.chipSmall).disabled(!isPro || writing != nil || adding)
+                                .accessibilityLabel("Write the note for \(e.song.title) with AI")
+                                Button { own = e } label: { Label("Write", systemImage: "plus") }
+                                    .buttonStyle(.chipSmall).disabled(writing != nil || adding)
+                                    .accessibilityLabel("Write the note for \(e.song.title) yourself")
+                            }
+                        }
+                    } header: {
+                        HStack {
+                            Text("Missing a Note · \(missing.count)")
+                            Spacer()
+                            if missing.count > 1 {
+                                Button { Task { await writeAI(missing) } } label: { Label("Write All with AI", systemImage: "sparkles") }
+                                    .buttonStyle(.chipSmall).disabled(!isPro || writing != nil || adding)
+                            }
+                        }
+                    } footer: {
+                        if !isPro { Text("AI notes are part of Pro. You can still write your own.") }
+                    }
+                }
+                if !ready.isEmpty {
+                    Section("Ready · \(ready.count)") {
+                        ForEach(ready) { e in
+                            Toggle(isOn: Binding(get: { picked.contains(e.id) }, set: { on in if on { picked.insert(e.id) } else { picked.remove(e.id) } })) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    songLabel(e)
+                                    Text(written[e.id] != nil ? "Written now" : "Saved note").font(.caption2)
+                                        .foregroundStyle(written[e.id] != nil ? .green : .secondary)
+                                }
+                            }
+                        }
+                    }
+                }
+                if let error { Section { Text(error).font(.footnote).foregroundStyle(.red) } }
+            }
+            .navigationTitle("Worship Leader Notes")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { HeaderIconButton("Cancel", systemImage: "xmark") { dismiss() } }.headerIconItem()
+                ToolbarItem(placement: .confirmationAction) {
+                    if adding { ProgressView() } else {
+                        HeaderTextButton(toAdd.isEmpty ? "Add" : "Add \(toAdd.count)") { Task { await add() } }.disabled(toAdd.isEmpty || writing != nil)
+                    }
+                }.headerIconItem()
+            }
+            .onAppear {
+                guard !started else { return }
+                started = true
+                picked = Set(entries.filter { $0.song.metadata?.savedLeaderNote != nil }.map(\.id))
+            }
+            .sheet(item: $own) { e in
+                LeaderNoteSheet(title: e.song.title, artist: e.song.artist ?? "", note: LeaderNote(summary: "", reflection: "", verses: []),
+                                canEdit: true, startEditing: true) { n in
+                    if !n.isEmpty { await keep(e, n) }
+                }
+            }
+        }
+    }
+
+    private func songLabel(_ e: Entry) -> some View {
+        (Text(e.song.title).font(.subheadline.weight(.medium))
+         + Text((e.song.artist ?? "").isEmpty ? "" : "  ·  \(e.song.artist ?? "")").font(.caption).foregroundColor(.secondary))
+            .lineLimit(1)
+    }
+
+    private func keep(_ e: Entry, _ n: LeaderNote) async {
+        written[e.id] = n
+        picked.insert(e.id)
+        if canSaveToSong { try? await SongNotes.save(songID: e.song.id, ["leader_note": n.json]) }
+        onSaved(e.song.id, n)
+    }
+
+    private func writeAI(_ list: [Entry]) async {
+        error = nil
+        for e in list {
+            writing = e.id
+            do {
+                let n = try await SongNotes.write(title: e.song.title, artist: e.song.artist ?? "", lyrics: e.song.rawLyrics ?? "")
+                await keep(e, n)
+            } catch {
+                self.error = AITools.message(for: error)
+                break
+            }
+        }
+        writing = nil
+    }
+
+    private func add() async {
+        adding = true
+        defer { adding = false }
+        do {
+            try await onAdd(toAdd)
+            dismiss()
+        } catch {
+            self.error = AITools.message(for: error)
+        }
+    }
 }

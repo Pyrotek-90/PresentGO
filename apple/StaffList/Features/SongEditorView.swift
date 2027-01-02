@@ -148,6 +148,7 @@ struct SongEditorView: View {
             VStack(spacing: 0) {
                 stepBar
                 if let r = review, r.needsReview { reviewBar(r) }
+                if step != .chart { songBanner }
                 Group {
                     switch step {
                     case .chart: chartStep
@@ -526,6 +527,25 @@ struct SongEditorView: View {
     @Environment(\.horizontalSizeClass) private var hSize
     /// iPad and Mac: editing on the left, the slides as they'll look on the right.
     private var wideSlides: Bool { hSize == .regular }
+
+    /// On Slides and Details: the song being edited, in case you come back to it later.
+    @ViewBuilder private var songBanner: some View {
+        let t = title.trimmingCharacters(in: .whitespaces), a = artist.trimmingCharacters(in: .whitespaces)
+        if !t.isEmpty || !a.isEmpty {
+            HStack(spacing: 8) {
+                Image(systemName: "music.note").foregroundStyle(Theme.accentLight)
+                (Text(t.isEmpty ? "Untitled song" : t).font(.headline)
+                 + Text(a.isEmpty ? "" : "  ·  \(a)").font(.subheadline).foregroundColor(.secondary))
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 16).padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.bar)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Editing \(t.isEmpty ? "untitled song" : t)\(a.isEmpty ? "" : " by \(a)")")
+        }
+    }
 
     @ViewBuilder private var slidesStep: some View {
         if wideSlides {
@@ -928,39 +948,66 @@ struct SongEditorView: View {
     }
 
     @ViewBuilder private var notesSection: some View {
+        // Worship Leader Note: the actions sit in the header (like Add Key); the note is listed
+        // like a file below and opens in the note view, where it can be edited.
         Section {
             if let n = leaderNote {
                 Button { noteSheet = .view } label: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(n.summary.isEmpty ? n.reflection : n.summary).font(.subheadline).lineLimit(3).foregroundStyle(.primary)
-                        if !n.verses.isEmpty {
-                            Text(n.verses.map(\.reference).joined(separator: " · ")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    HStack(spacing: 12) {
+                        Image(systemName: "note.text")
+                            .font(.title3).foregroundStyle(.orange)
+                            .frame(width: 40, height: 40)
+                            .background(Color.orange.opacity(0.15), in: RoundedRectangle(cornerRadius: 8))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(title.isEmpty ? "Worship Leader Note" : "Worship Leader Note · \(title)")
+                                .font(.subheadline.weight(.medium)).foregroundStyle(.primary).lineLimit(1)
+                            Text(n.summary.isEmpty ? (n.reflection.isEmpty ? "No text yet" : n.reflection) : n.summary)
+                                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            if !n.verses.isEmpty {
+                                Text(n.verses.map(\.reference).joined(separator: " · ")).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                            }
                         }
+                        Spacer(minLength: 4)
+                        Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
                     }
+                    .contentShape(Rectangle())
                 }
-                HStack {
-                    Button { noteSheet = .edit } label: { Label("Edit", systemImage: "pencil") }.buttonStyle(.chipSmall)
-                    Spacer()
-                    Button(role: .destructive) { leaderNote = nil } label: { Label("Remove", systemImage: "trash") }.buttonStyle(.chipSmall)
+                .buttonStyle(.plain)
+                .swipeActions {
+                    Button(role: .destructive) { leaderNote = nil } label: { Label("Remove", systemImage: "trash") }
                 }
+                .contextMenu {
+                    Button { noteSheet = .view } label: { Label("Open", systemImage: "doc.text") }
+                    Button { noteSheet = .edit } label: { Label("Edit", systemImage: "pencil") }
+                    Button(role: .destructive) { leaderNote = nil } label: { Label("Remove", systemImage: "trash") }
+                }
+                .accessibilityHint("Opens the note")
             } else {
-                Text("A summary, a reflection and 2–3 Scripture verses for leading this song.")
+                Text("None yet. A summary, a reflection and 2–3 Scripture verses for leading this song.")
                     .font(.caption).foregroundStyle(.secondary)
-                HStack {
-                    Button { Task { await createLeaderNote() } } label: {
-                        if noteBusy { ProgressView().controlSize(.small) } else { Label(isPro ? "Create with AI" : "Create with AI (Pro)", systemImage: "sparkles") }
-                    }
-                    .buttonStyle(.chipSmall).disabled(!isPro || noteBusy || title.isEmpty)
-                    Button { leaderNote = LeaderNote(summary: "", reflection: "", verses: []); noteSheet = .edit } label: {
-                        Label("Write My Own", systemImage: "pencil")
-                    }
-                    .buttonStyle(.chipSmall).disabled(noteBusy)
-                }
             }
         } header: {
-            Label("Worship Leader Note", systemImage: "note.text")
+            HStack(spacing: 6) {
+                Text("Worship Leader Note")
+                Spacer()
+                if leaderNote != nil {
+                    Button { noteSheet = .edit } label: { Label("Edit", systemImage: "pencil") }
+                        .buttonStyle(.chipSmall)
+                } else {
+                    Button { Task { await createLeaderNote() } } label: {
+                        if noteBusy { ProgressView().controlSize(.small) } else { Label(isPro ? "AI" : "AI (Pro)", systemImage: "sparkles") }
+                    }
+                    .buttonStyle(.chipSmall).disabled(!isPro || noteBusy || title.isEmpty)
+                    .accessibilityLabel("Create with AI")
+                    Button { leaderNote = LeaderNote(summary: "", reflection: "", verses: []); noteSheet = .edit } label: {
+                        Label("Write", systemImage: "plus")
+                    }
+                    .buttonStyle(.chipSmall).disabled(noteBusy)
+                    .accessibilityLabel("Write my own")
+                }
+            }
         } footer: {
-            Text("Saved with the song, and opened from the note button in the Song Viewer.")
+            Text("Saved with the song, and opened from the note button in the Song Viewer. Swipe to remove.")
         }
         Section {
             TextField("e.g. Keys only on V1 · drums in at the chorus · tag the last chorus twice", text: $bandNote, axis: .vertical)

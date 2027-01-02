@@ -1752,35 +1752,43 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
 
   const notesCards = () => (
     <>
-      <div className="rounded-xl border border-border bg-card p-3 space-y-2">
-        <div className="flex items-center gap-2">
-          <NotebookPen size={15} className="text-amber-300" />
+      {/* Worship Leader Note: actions above the pane (like Add Key); the note listed like a file below. */}
+      <div className="rounded-xl border border-border bg-card px-3 py-2 space-y-2">
+        <div className="flex items-center gap-2 py-1">
           <p className="text-sm font-semibold mr-auto">Worship Leader Note</p>
-          {leaderNote && (
+          {leaderNote ? (
+            <button type="button" onClick={() => setNoteSheet('edit')}
+              className="h-8 px-3 rounded-lg border border-accent/50 bg-accent/10 text-xs font-medium text-accent-light hover:bg-accent/20 transition-colors flex items-center gap-1">
+              <Pencil size={12} /> Edit
+            </button>
+          ) : (
             <>
-              <button type="button" onClick={() => setNoteSheet('edit')} className="h-7 px-2.5 rounded-lg border border-border text-xs text-muted hover:text-[#f5f5f5] flex items-center gap-1"><Pencil size={11} /> Edit</button>
-              <button type="button" onClick={() => setLeaderNote(null)} aria-label="Remove the Worship Leader Note" title="Remove"
-                className="w-7 h-7 rounded-lg flex items-center justify-center text-muted hover:text-red-400 hover:bg-[#2e2e2e]"><Trash2 size={13} /></button>
+              <button type="button" onClick={() => requirePro('AI Worship Leader Notes') && createLeaderNote()} disabled={noteBusy || (pro && !title.trim())}
+                className={`h-8 px-3 rounded-lg border border-accent/50 bg-accent/10 text-xs font-medium text-accent-light hover:bg-accent/20 transition-colors disabled:opacity-40 flex items-center gap-1 ${locked(pro)}`}>
+                {noteBusy ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />} {noteBusy ? 'Writing…' : 'Create with AI'}
+              </button>
+              <button type="button" onClick={() => { setLeaderNote({ summary: '', reflection: '', verses: [] }); setNoteSheet('edit') }} disabled={noteBusy}
+                className="h-8 px-3 rounded-lg border border-accent/50 bg-accent/10 text-xs font-medium text-accent-light hover:bg-accent/20 transition-colors disabled:opacity-40 flex items-center gap-1">
+                <Plus size={12} /> Write My Own
+              </button>
             </>
           )}
         </div>
         {leaderNote ? (
-          <button type="button" onClick={() => setNoteSheet('view')} className="w-full text-left rounded-lg bg-surface/60 hover:bg-[#1a1a1a] p-2.5 space-y-1 transition-colors">
-            <p className="text-sm leading-snug line-clamp-3 text-gray-200">{leaderNote.summary || leaderNote.reflection}</p>
-            {leaderNote.verses?.length > 0 && <p className="text-[11px] text-muted truncate">{leaderNote.verses.map(v => v.reference).join(' · ')}</p>}
-          </button>
-        ) : (
-          <div className="space-y-1.5">
-            <p className="text-[11px] text-muted leading-snug">A summary, a reflection and 2–3 Scripture verses for leading this song. Saved with the song and opened from the note button in the Song Viewer.</p>
-            <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={() => requirePro('AI Worship Leader Notes') && createLeaderNote()} disabled={noteBusy || (pro && !title.trim())}
-                className={`btn-primary !h-8 !py-0 !px-3 text-sm flex items-center gap-1.5 disabled:opacity-50 ${locked(pro)}`}>
-                {noteBusy ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />} {noteBusy ? 'Writing…' : 'Create with AI'}
-              </button>
-              <button type="button" onClick={() => { setLeaderNote({ summary: '', reflection: '', verses: [] }); setNoteSheet('edit') }} disabled={noteBusy}
-                className="btn-secondary !h-8 !py-0 !px-3 text-sm flex items-center gap-1.5"><Pencil size={12} /> Write my own</button>
-            </div>
+          <div className="flex items-center gap-2 rounded-lg border border-border hover:border-[#555] bg-surface/60 transition-colors">
+            <button type="button" onClick={() => setNoteSheet('view')} className="flex-1 min-w-0 flex items-center gap-3 p-2 text-left" title="Open the note">
+              <span className="w-10 h-10 shrink-0 rounded-lg bg-amber-400/15 flex items-center justify-center"><NotebookPen size={18} className="text-amber-300" /></span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-medium truncate">Worship Leader Note{title.trim() ? ` · ${title.trim()}` : ''}</span>
+                <span className="block text-xs text-muted truncate">{leaderNote.summary || leaderNote.reflection || 'No text yet'}</span>
+                {leaderNote.verses?.length > 0 && <span className="block text-[11px] text-muted truncate">{leaderNote.verses.map(v => v.reference).join(' · ')}</span>}
+              </span>
+            </button>
+            <button type="button" onClick={() => window.confirm('Remove this Worship Leader Note from the song?') && setLeaderNote(null)} aria-label="Remove the Worship Leader Note" title="Remove"
+              className="w-8 h-8 mr-1.5 shrink-0 rounded-lg flex items-center justify-center text-muted hover:text-red-400 hover:bg-[#2e2e2e]"><Trash2 size={14} /></button>
           </div>
+        ) : (
+          <p className="text-[11px] text-muted leading-snug pb-1">None yet. A summary, a reflection and 2–3 Scripture verses for leading this song, saved with the song and opened from the note button in the Song Viewer.</p>
         )}
         {noteErr && <p className="text-xs text-red-400">{noteErr}</p>}
       </div>
@@ -2011,6 +2019,14 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
         {/* Step content */}
         <div className="overflow-y-auto flex-1 p-4 sm:p-5">
           {step === 1 && renderStep1()}
+          {/* On Slides and Details, the song being edited, in case you come back to it later */}
+          {step > 1 && (title.trim() || artist.trim()) && (
+            <div className="mb-3 flex items-baseline gap-2 min-w-0">
+              <Music2 size={15} className="text-accent-light shrink-0 self-center" />
+              <p className="min-w-0 truncate"><span className="text-base font-semibold">{title.trim() || 'Untitled song'}</span>
+                {artist.trim() && <span className="text-sm text-muted"> · {artist.trim()}</span>}</p>
+            </div>
+          )}
           {step === 2 && renderStep2()}
           {step === 3 && renderStep3()}
 
