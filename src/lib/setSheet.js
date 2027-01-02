@@ -76,7 +76,9 @@ export function buildSetSheetHtml({ team, org, set, rows, roster = [], options =
     </tr>`
   }).join('')
 
-  const when = [longDate(set.service_date), set.service_time ? `${clock(set.service_time)}${set.duration_min ? ` – ${endClock(set.service_time, set.duration_min)}` : ''}` : ''].filter(Boolean).join(' · ')
+  const dateLine = longDate(set.service_date)
+  const timeLine = set.service_time ? `${clock(set.service_time)}${set.duration_min ? ` – ${endClock(set.service_time, set.duration_min)}` : ''}` : ''
+  const teamLine = [org, team].filter((x, i, a) => x && a.indexOf(x) === i).join(' · ')
   const where = [set.venue_name, set.location_address].filter(Boolean).join(' · ')
   const extra = (set.extra_times || []).filter(t => t.date).map(t =>
     `<span class="chip"><b>${esc(t.label || 'Rehearsal')}</b> ${esc(shortDate(t.date))}${t.time ? ` · ${esc(clock(t.time))}` : ''}</span>`).join('')
@@ -96,14 +98,15 @@ export function buildSetSheetHtml({ team, org, set, rows, roster = [], options =
   html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body { margin: 0; font-family: ${stack}, sans-serif; color: #111827; font-size: 10.5pt; background: #fff; }
   .sheet { width: 8.5in; min-height: 11in; padding: 0.55in 0.6in 0.5in; display: flex; flex-direction: column; }
-  header.top { border-radius: 14px; background: linear-gradient(135deg, #0b3b47, #0e7490); color: #fff; padding: 0.32in 0.36in; }
-  .eyebrow { font-size: 8.5pt; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: #a5f3fc; }
-  h1 { margin: 6px 0 8px; font-size: 26pt; line-height: 1.05; font-weight: 800; letter-spacing: -.01em; }
-  .when { font-size: 12pt; font-weight: 600; }
-  .where { font-size: 10pt; color: #cffafe; margin-top: 3px; }
-  .chips { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px; }
-  .chip { font-size: 8.5pt; background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.25); border-radius: 999px; padding: 3px 9px; }
-  h2 { font-size: 9pt; letter-spacing: .14em; text-transform: uppercase; color: #0e7490; margin: 0.3in 0 8px; }
+  header.top { border-radius: 14px; background: linear-gradient(135deg, #0b3b47, #0e7490); color: #fff; padding: 0.3in 0.36in; }
+  h1 { margin: 0 0 6px; font-size: 26pt; line-height: 1.05; font-weight: 800; letter-spacing: -.01em; }
+  .when { font-size: 12.5pt; font-weight: 600; color: #cffafe; }
+  .info { margin-top: 14px; display: grid; gap: 6px; font-size: 10pt; color: #374151; }
+  .info .row { display: flex; gap: 12px; align-items: baseline; }
+  .info .lbl { width: 0.55in; flex-shrink: 0; font-size: 7.5pt; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: #0e7490; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { font-size: 8.5pt; background: #ecfeff; border: 1px solid #a5f3fc; color: #0b3b47; border-radius: 999px; padding: 2px 9px; }
+  h2 { font-size: 9pt; letter-spacing: .14em; text-transform: uppercase; color: #0e7490; margin: 0.26in 0 8px; }
   table { width: 100%; border-collapse: collapse; }
   thead th { text-align: left; font-size: 7.5pt; letter-spacing: .1em; text-transform: uppercase; color: #6b7280; font-weight: 700; padding: 0 8px 6px; border-bottom: 2px solid #e5e7eb; }
   td { padding: 9px 8px; border-bottom: 1px solid #eef0f3; vertical-align: top; }
@@ -127,12 +130,15 @@ export function buildSetSheetHtml({ team, org, set, rows, roster = [], options =
   .empty { color: #9ca3af; padding: 14px 0; }
 </style></head><body><div class="sheet">
   <header class="top">
-    <div class="eyebrow">${esc([org, team].filter((x, i, a) => x && a.indexOf(x) === i).join(' · ') || 'Service Order')}</div>
     <h1>${esc(set.name || 'Set')}</h1>
-    ${when ? `<div class="when">${esc(when)}</div>` : ''}
-    ${where ? `<div class="where">${esc(where)}</div>` : ''}
-    ${extra ? `<div class="chips">${extra}</div>` : ''}
+    ${dateLine ? `<div class="when">${esc(dateLine)}</div>` : ''}
   </header>
+  ${teamLine || timeLine || where || extra ? `<div class="info">
+    ${teamLine ? `<div class="row"><span class="lbl">Team</span><span>${esc(teamLine)}</span></div>` : ''}
+    ${timeLine ? `<div class="row"><span class="lbl">Time</span><span>${esc(timeLine)}</span></div>` : ''}
+    ${where ? `<div class="row"><span class="lbl">Place</span><span>${esc(where)}</span></div>` : ''}
+    ${extra ? `<div class="row"><span class="lbl">Also</span><span class="chips">${extra}</span></div>` : ''}
+  </div>` : ''}
   <h2>Order of Service</h2>
   ${items.length ? `<table><thead><tr><th></th><th>Item</th><th>Key</th><th>Lead</th>${showBand ? '<th>Band note</th>' : ''}</tr></thead><tbody>${body}</tbody></table>`
     : '<p class="empty">No items in this set yet.</p>'}
