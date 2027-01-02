@@ -4,6 +4,7 @@
 // Chrome (api/_handlers/export-set.js). Pure functions, no DOM.
 
 import { fontsFor } from './songbook.js'
+import { CREST_D, CREST_W, CREST_H } from '../components/crestPath.js'
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 const shortKey = k => String(k || '').replace(' Major', '').replace(' Minor', 'm')
@@ -87,7 +88,7 @@ export function buildSetSheetHtml({ team, org, set, rows, roster = [], options =
     `<div class="person"><span class="name">${esc(p.name)}</span><span class="pos">${esc(p.positions.join(', '))}${p.status && p.status !== 'accepted' ? ` <i>(${esc(p.status === 'declined' ? 'declined' : 'not confirmed')})</i>` : ''}</span></div>`).join('')}</div></section>` : ''
 
   const families = fontsFor([set.name, ...items.map(r => `${r.content?.song_title || ''} ${r.content?.song_artist || ''} ${r.song?.metadata?.band_note || ''}`), ...roster.map(p => p.name)].join(' '))
-  const fontUrl = `https://fonts.googleapis.com/css2?${families.map(f => `family=${f.replace(/ /g, '+')}:wght@400;500;600;700;800`).join('&')}&display=block`
+  const fontUrl = `https://fonts.googleapis.com/css2?${families.map(f => `family=${f.replace(/ /g, '+')}:wght@400;500;600;700;800`).join('&')}&family=Grenze+Gotisch:wght@800&family=Cormorant+SC:wght@700&display=block`
   const stack = families.map(f => `'${f}'`).join(', ')
 
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(set.name)}</title>
@@ -98,8 +99,14 @@ export function buildSetSheetHtml({ team, org, set, rows, roster = [], options =
   html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body { margin: 0; font-family: ${stack}, sans-serif; color: #111827; font-size: 10.5pt; background: #fff; }
   .sheet { width: 8.5in; min-height: 11in; padding: 0.55in 0.6in 0.5in; display: flex; flex-direction: column; }
-  header.top { border-radius: 14px; background: linear-gradient(135deg, #0b3b47, #0e7490); color: #fff; padding: 0.3in 0.36in; }
-  h1 { margin: 0 0 6px; font-size: 26pt; line-height: 1.05; font-weight: 800; letter-spacing: -.01em; }
+  header.top { border-radius: 14px; background: linear-gradient(135deg, #0b3b47, #0e7490); color: #fff; padding: 0.16in 0.32in; display: flex; align-items: center; gap: 0.3in; }
+  .titles { flex: 1; min-width: 0; }
+  h1 { margin: 0 0 3px; font-size: 24pt; line-height: 1.05; font-weight: 800; letter-spacing: -.01em; }
+  .mark { display: inline-flex; align-items: center; font-size: 22pt; color: #fff; flex-shrink: 0; }
+  .mark svg { height: 1.72em; width: auto; margin-right: -0.02em; }
+  .mark .wm { position: relative; display: inline-block; }
+  .mark .name { display: block; font-family: 'Grenze Gotisch', serif; font-weight: 800; line-height: .8; }
+  .mark .tagline { position: absolute; left: 0; right: 0; top: 100%; margin-top: .18em; display: flex; justify-content: space-between; font-family: 'Cormorant SC', serif; font-weight: 700; font-size: .25em; line-height: 1; opacity: .82; padding: 0 .1em; }
   .when { font-size: 12.5pt; font-weight: 600; color: #cffafe; }
   .info { margin-top: 14px; display: grid; gap: 6px; font-size: 10pt; color: #374151; }
   .info .row { display: flex; gap: 12px; align-items: baseline; }
@@ -130,8 +137,14 @@ export function buildSetSheetHtml({ team, org, set, rows, roster = [], options =
   .empty { color: #9ca3af; padding: 14px 0; }
 </style></head><body><div class="sheet">
   <header class="top">
-    <h1>${esc(set.name || 'Set')}</h1>
-    ${dateLine ? `<div class="when">${esc(dateLine)}</div>` : ''}
+    <div class="titles">
+      <h1>${esc(set.name || 'Set')}</h1>
+      ${dateLine ? `<div class="when">${esc(dateLine)}</div>` : ''}
+    </div>
+    <div class="mark" aria-label="StaffList">
+      <svg viewBox="0 0 ${CREST_W} ${CREST_H}" xmlns="http://www.w3.org/2000/svg"><path fill="#fff" fill-rule="evenodd" d="${CREST_D}"/></svg>
+      <span class="wm"><span class="name">taffList</span><span class="tagline"><span>To</span><span>the</span><span>Chief</span><span>Musician</span></span></span>
+    </div>
   </header>
   ${teamLine || timeLine || where || extra ? `<div class="info">
     ${teamLine ? `<div class="row"><span class="lbl">Team</span><span>${esc(teamLine)}</span></div>` : ''}
