@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ChevronDown, Info, Check, Palette, NotebookPen } from 'lucide-react'
+import { ChevronDown, Info, Check, Palette, NotebookPen, Pencil } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../contexts/AuthContext'
 import { useChurch } from '../../contexts/ChurchContext'
@@ -14,8 +14,6 @@ const KEY = 'stafflist.teamDetailsOpen'
 // (organization, contact, a welcome note; Admins also rename the team), this person's calendar
 // color for its sets, and whether members see Worship Leader notes. Then a section for each
 // other team this person is on, with its color (and the notes switch where they're an Admin).
-
-const roleOf = c => (c.role === 'admin' ? 'Admin' : c.editor ? 'Leader' : 'Member')
 
 function ColorRow({ c }) {
   const { teamColor, setTeamColor } = useChurch()
@@ -84,6 +82,7 @@ export default function TeamDetails() {
   const [d, setD] = useState({})
   const [saved, setSaved] = useState(null)   // last saved { name, d }
   const [state, setState] = useState(null)   // null | 'saving' | 'saved' | 'error'
+  const [editing, setEditing] = useState(false)
 
   useEffect(() => {
     if (legacy || !church) return
@@ -102,6 +101,7 @@ export default function TeamDetails() {
   const set = k => e => { setD(x => ({ ...x, [k]: e.target.value })); setState(null) }
   // Example text only guides the first entry; once details are saved the empty boxes stay empty.
   const hasSaved = state === 'saved' || FIELDS.some(k => saved.d[k])
+  const savedOnce = FIELDS.some(k => saved.d[k])
   const hint = t => (hasSaved ? undefined : t)
   const me = user?.user_metadata?.full_name || user?.email?.split('@')[0] || ''
 
@@ -110,25 +110,43 @@ export default function TeamDetails() {
     const details = { ...d, contact_phone: formatPhone(d.contact_phone || '') }
     const { data, error } = await supabase.rpc('save_team_details', { p_church: church.id, p_name: name.trim(), p_details: details })
     if (error || !data) { setState('error'); return }
-    setD(details); setSaved({ name: isAdmin ? name.trim() : saved.name, d: details }); setState('saved')
+    setD(details); setSaved({ name: isAdmin ? name.trim() : saved.name, d: details }); setState('saved'); setEditing(false)
     if (isAdmin && name.trim() !== saved.name) refresh()
   }
 
-  const others = churches.length - 1
   const summary = ([d.church_name, d.contact_name].filter(Boolean).join(' · ') || 'Add your organization and contact for invitation emails')
-    + (others > 0 ? ` · colors for ${others} more team${others === 1 ? '' : 's'}` : '')
+
   const label = unitLabel.toLowerCase()
 
   return (
+    <>
     <section className="rounded-xl border border-border bg-card overflow-hidden">
       <button onClick={toggle} aria-expanded={open} className="w-full flex items-center gap-2 px-3 py-2 text-left">
         <ChevronDown size={16} className={`text-muted transition-transform shrink-0 ${open ? '' : '-rotate-90'}`} />
-        <span className="font-semibold whitespace-nowrap">{unitLabel} Details</span>
+        <span className="font-semibold whitespace-nowrap">My {unitLabel}</span>
         <span className="text-xs text-muted truncate">{summary}</span>
       </button>
       {open && (
         <div className="px-4 pb-4 pt-1 border-t border-border space-y-3">
           <p className="text-xs text-muted flex items-start gap-1.5 pt-2"><Info size={13} className="shrink-0 mt-0.5" /> These details go in every invitation email: the invitation to join the {label}, and each set request.</p>
+          {savedOnce && !editing ? (
+            <>
+              <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2.5 text-sm">
+                {[['Organization', saved.d.church_name], [`${unitLabel} name`, saved.name],
+                  ['Contact', [saved.d.contact_name, saved.d.contact_phone, saved.d.contact_email].filter(Boolean).join(' · ')],
+                  ['Welcome message', saved.d.welcome]].map(([k, v]) => (
+                  <div key={k} className={k === 'Welcome message' ? 'sm:col-span-2' : ''}>
+                    <dt className="text-xs text-muted">{k}</dt>
+                    <dd className={`whitespace-pre-line ${v ? 'text-primary' : 'text-muted'}`}>{v || '—'}</dd>
+                  </div>
+                ))}
+              </dl>
+              <div className="flex items-center gap-3">
+                <button onClick={() => { setEditing(true); setState(null) }} className="btn-secondary !py-1.5 !px-3 text-sm flex items-center gap-1.5"><Pencil size={13} /> Edit details</button>
+                {state === 'saved' && <span className="text-xs text-green-400">Saved</span>}
+              </div>
+            </>
+          ) : (<>
           {/* Organization · Team name, then the contact on one line, then the welcome note */}
           <div className="grid grid-cols-1 sm:grid-cols-6 gap-3">
             <label className="block sm:col-span-3">
@@ -163,19 +181,23 @@ export default function TeamDetails() {
           <div className="flex items-center gap-3">
             <button onClick={save} disabled={!dirty || state === 'saving'} className="btn-primary !py-2 !px-5 text-sm">{state === 'saving' ? 'Saving…' : 'Save details'}</button>
             {state === 'saved' && !dirty && <span className="text-xs text-green-400">Saved</span>}
+            {savedOnce && <button onClick={() => { setName(saved.name); setD(saved.d); setEditing(false); setState(null) }} className="btn-secondary !py-2 !px-4 text-sm">Cancel</button>}
             {state === 'error' && <span className="text-xs text-red-400">Could not save. Please try again.</span>}
           </div>
+          </>)}
           <div className="border-t border-border pt-4">
             <TeamPrefs c={churches.find(x => x.id === church.id) || church} />
           </div>
-          {churches.filter(x => x.id !== church.id).map(x => (
-            <div key={x.id} className="border-t border-border pt-4 space-y-3">
-              <p className="text-sm font-semibold text-primary">{x.name} <span className="text-xs font-normal text-muted">· {roleOf(x)}</span></p>
-              <TeamPrefs c={x} />
-            </div>
-          ))}
         </div>
       )}
     </section>
+    {/* Each other team you've joined: its own pane, with just your color for its sets */}
+    {churches.filter(x => x.id !== church.id).map(x => (
+      <section key={x.id} className="rounded-xl border border-border bg-card px-4 py-3 space-y-3">
+        <p className="font-semibold text-primary">{x.name}</p>
+        <ColorRow c={x} />
+      </section>
+    ))}
+    </>
   )
 }

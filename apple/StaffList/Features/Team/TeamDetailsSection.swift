@@ -15,6 +15,10 @@ struct TeamDetailsSection: View {
     var team: Team? = nil
     /// A plain header (the team's name) when always open.
     var heading: String? = nil
+    /// Rows shown after the details in the same section (My Team: color and notes).
+    var extra: AnyView? = nil
+    /// Always open: saved details are shown read-only until Edit.
+    @State private var editing = false
     private var target: Team? { team ?? session.currentTeam }
 
     @State private var name = ""
@@ -41,7 +45,21 @@ struct TeamDetailsSection: View {
 
     var body: some View {
         Section {
-            if open || alwaysOpen, saved != nil {
+            if alwaysOpen, saved != nil, hasSaved, !editing {
+                // Once the details are filled in: show them, with Edit.
+                readRow("Organization", details["church_name"])
+                readRow("Team name", name)
+                readRow("Contact", [details["contact_name"], details["contact_phone"], details["contact_email"]]
+                    .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
+                readRow("Welcome message", details["welcome"])
+                HStack(spacing: 12) {
+                    Button { editing = true; state = .idle } label: { Label("Edit Details", systemImage: "pencil") }
+                        .buttonStyle(.chipSmall)
+                    if state == .saved { Text("Saved").font(.caption).foregroundStyle(.green) }
+                }
+                Text("These details go in every invitation email: the invitation to join the team, and each set request.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else if open || alwaysOpen, saved != nil {
                 Label("These details go in every invitation email: the invitation to join the team, and each set request.",
                       systemImage: "info.circle")
                     .font(.caption).foregroundStyle(.secondary)
@@ -65,6 +83,13 @@ struct TeamDetailsSection: View {
                     Button(state == .saving ? "Saving…" : "Save Details") { Task { await save() } }
                         .buttonStyle(.chipProminent)
                         .disabled(!dirty || state == .saving)
+                    if alwaysOpen && hasSaved {
+                        Button("Cancel") {
+                            if let saved { name = saved.name; details = saved.details }
+                            editing = false; state = .idle
+                        }
+                        .buttonStyle(.chipSmall)
+                    }
                     if state == .saved && !dirty { Text("Saved").font(.caption).foregroundStyle(.green) }
                     if state == .failed { Text("Couldn't save. Please try again.").font(.caption).foregroundStyle(.red) }
                 }
@@ -78,6 +103,7 @@ struct TeamDetailsSection: View {
                     HStack { Spacer(); ProgressView(); Spacer() }
                 }
             }
+            if let extra { extra }
         } header: {
             if let heading { Text(heading) } else if !alwaysOpen { header }
         }
@@ -98,6 +124,16 @@ struct TeamDetailsSection: View {
             }
             .buttonStyle(.plain)
             .accessibilityHint(open ? "Hides the team details" : "Shows the team details")
+    }
+
+    private func readRow(_ label: String, _ value: String?) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label).font(.caption).foregroundStyle(.secondary)
+            Text((value ?? "").isEmpty ? "—" : value!).font(.subheadline)
+                .foregroundStyle((value ?? "").isEmpty ? .secondary : .primary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 
     private func binding(_ key: String) -> Binding<String> {
@@ -177,6 +213,7 @@ struct TeamDetailsSection: View {
             saved = (newName, details)
             name = newName
             state = .saved
+            editing = false
             if newName != team.name { await session.loadTeams() }
         } catch {
             state = .failed
@@ -204,31 +241,24 @@ struct TeamDetailsSheet: View {
 struct TeamSettingsForm: View {
     @Environment(SessionStore.self) private var session
 
-    private var ordered: [Team] {
-        guard let current = session.currentTeam else { return session.teams }
-        return [current] + session.teams.filter { $0.id != current.id }
-    }
-    private func role(_ t: Team) -> String { t.role == "admin" ? "Admin" : t.canEdit ? "Leader" : "Member" }
+    private var others: [Team] { session.teams.filter { $0.id != session.currentTeam?.id } }
 
     var body: some View {
         Form {
-            ForEach(ordered) { t in
-                let isCurrent = t.id == session.currentTeam?.id
+            // My Team: the team being shown. Its details, your color for its sets, and (Admins)
+            // whether members see Worship Leader notes, all in one pane.
+            if let t = session.currentTeam {
                 if t.canEdit {
-                    TeamDetailsSection(alwaysOpen: true, team: t, heading: "\(t.name) · \(role(t))")
+                    TeamDetailsSection(alwaysOpen: true, team: t, heading: "My Team · \(t.name)",
+                                       extra: AnyView(Group { TeamColorRow(team: t); MembersSeeNotesRow(team: t) }))
                         .id(t.id)
+                } else {
+                    Section("My Team · \(t.name)") { TeamColorRow(team: t) }
                 }
-                Section {
-                    TeamColorRow(team: t)
-                    MembersSeeNotesRow(team: t)
-                    if !isCurrent {
-                        Button("Show \(t.name)") { session.currentTeamID = t.id }
-                    }
-                } header: {
-                    if !t.canEdit { Text("\(t.name) · \(role(t))") }
-                } footer: {
-                    if isCurrent && session.teams.count > 1 { Text("Your other teams are below.") }
-                }
+            }
+            // Each other team you've joined: just your color for its sets.
+            ForEach(others) { t in
+                Section(t.name) { TeamColorRow(team: t) }
             }
         }
     }
