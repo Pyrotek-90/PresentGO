@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { NotebookPen, Guitar, X, Pencil, Loader2, Save } from 'lucide-react'
+import { NotebookPen, StickyNote, X, Pencil, Loader2, Save } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { aiFetch } from '../../lib/ai'
 import { leaderNoteOf, bandNoteOf, versesToText, textToVerses } from '../../lib/songNotes'
@@ -155,7 +155,7 @@ export function SongNoteButtons({ song, showLeader = true, aboveAudio = false, c
         <div className={`absolute right-3 ${aboveAudio ? 'bottom-[3.75rem]' : 'bottom-3'} z-20 flex flex-col gap-2`}
           onClick={stop} onTouchStart={stop} onTouchEnd={stop}>
           {band && (
-            <button onClick={() => setOpen('band')} aria-label="Band Note" title="Band Note" className={`${btn} text-sky-200/90 hover:text-sky-100`}><Guitar size={15} /></button>
+            <button onClick={() => setOpen('band')} aria-label="Band Note" title="Band Note" className={`${btn} text-sky-200/90 hover:text-sky-100`}><StickyNote size={15} /></button>
           )}
           {leader && (
             <button onClick={() => setOpen('leader')} aria-label="Worship Leader Note" title="Worship Leader Note" className={`${btn} text-amber-200/90 hover:text-amber-100`}><NotebookPen size={15} /></button>
@@ -166,7 +166,7 @@ export function SongNoteButtons({ song, showLeader = true, aboveAudio = false, c
         <div className={`absolute right-3 ${aboveAudio ? 'bottom-[3.75rem]' : 'bottom-3'} z-30 w-[min(22rem,calc(100%-1.5rem))] max-h-[55%] flex flex-col rounded-xl border border-white/10 bg-black/80 backdrop-blur text-white shadow-2xl`}
           onClick={stop} onTouchStart={stop} onTouchEnd={stop} role="dialog" aria-label="Band Note">
           <div className="flex items-center gap-2 px-3 py-2 border-b border-white/10">
-            <Guitar size={14} className="text-sky-300" />
+            <StickyNote size={14} className="text-sky-300" />
             <p className="text-xs font-semibold uppercase tracking-wider text-white/80 flex-1">Band Note</p>
             <button onClick={() => setOpen(null)} aria-label="Close Band Note" className="p-1 rounded-lg text-white/60 hover:text-white hover:bg-white/10"><X size={15} /></button>
           </div>

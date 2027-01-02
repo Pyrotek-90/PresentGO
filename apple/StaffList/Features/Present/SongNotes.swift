@@ -148,7 +148,7 @@ struct SongNoteButtons: View {
             if bandOpen {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 8) {
-                        Image(systemName: "guitars").foregroundStyle(.cyan.opacity(0.85))
+                        Image(systemName: "note").foregroundStyle(.cyan.opacity(0.85))
                         Text("BAND NOTE").font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.8))
                         Spacer()
                         Button { withAnimation(.snappy) { bandOpen = false } } label: {
@@ -171,7 +171,7 @@ struct SongNoteButtons: View {
             } else {
                 VStack(spacing: 8) {
                     if !band.isEmpty {
-                        round("guitars", .cyan, "Band Note") { withAnimation(.snappy) { bandOpen = true } }
+                        round("note", .cyan, "Band Note") { withAnimation(.snappy) { bandOpen = true } }
                     }
                     if showLeader, leader != nil {
                         round("note.text", .yellow, "Worship Leader Note") { leaderOpen = true }

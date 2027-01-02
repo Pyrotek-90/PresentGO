@@ -19,7 +19,7 @@ import { THEMES, OCCASIONS, LANGUAGES, DEFAULT_LIBRARY_LANGUAGE, songThemes, son
 import {
   X, Wand2, Plus, Trash2, SplitSquareHorizontal,
   ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Search, Loader2, Lock,
-  ChevronDown, Tag, Sparkles, ListOrdered, Check, Music2, ChevronRight, Youtube, ExternalLink, FileUp, Save, Star, Languages, Play, Pencil, NotebookPen, Guitar,
+  ChevronDown, Tag, Sparkles, ListOrdered, Check, Music2, ChevronRight, Youtube, ExternalLink, FileUp, Save, Star, Languages, Play, Pencil, NotebookPen, StickyNote,
 } from 'lucide-react'
 
 // ─── Add Key: pick a key and a note (e.g. "Male key", "Sunday team") ───────────
@@ -1795,7 +1795,7 @@ export default function SongEditor({ libraryLanguages = [], song, onClose, onSav
 
       <div className="rounded-xl border border-border bg-card p-3 space-y-1.5">
         <div className="flex items-center gap-2">
-          <Guitar size={15} className="text-sky-300" />
+          <StickyNote size={15} className="text-sky-300" />
           <p className="text-sm font-semibold mr-auto">Band Note</p>
           <p className="text-[11px] text-muted">Everyone in the set sees it</p>
         </div>

@@ -1013,7 +1013,7 @@ struct SongEditorView: View {
             TextField("e.g. Keys only on V1 · drums in at the chorus · tag the last chorus twice", text: $bandNote, axis: .vertical)
                 .lineLimit(2...8)
         } header: {
-            Label("Band Note", systemImage: "guitars")
+            Label("Band Note", systemImage: "note")
         } footer: {
             Text("Everyone in the set sees it from the band note button in the Song Viewer.")
         }
