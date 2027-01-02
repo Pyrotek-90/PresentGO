@@ -80,7 +80,7 @@ final class SessionStore {
                     let isNew = user?.id != session.user.id
                     user = session.user
                     phase = .signedIn
-                    if isNew { await loadTeams(); await noteSeen() }
+                    if isNew { await loadTeams(); await noteSeen(); await PushCenter.shared.save() }
                 } else {
                     signedOutState()
                 }

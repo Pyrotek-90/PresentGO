@@ -354,6 +354,7 @@ struct SetDetailView: View {
     }
 
     private var canEdit: Bool { session.team(for: set)?.canEdit ?? false }
+    @State private var showingBoard = false
 
     var body: some View {
         itemList
@@ -362,6 +363,8 @@ struct SetDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
+                HeaderIconButton("Message Board", systemImage: "bubble.left.and.bubble.right") { showingBoard = true }
+                    .help("Message Board: messages for everyone on this set")
                 HeaderIconButton("Song Viewer", systemImage: "book") { showingCharts = true }
                     .help("Song Viewer: step through the songs in order")
                     .disabled(!items.contains { $0.type == "song" })
@@ -375,6 +378,7 @@ struct SetDetailView: View {
             }
             .headerIconItem()
         }
+        .navigationDestination(isPresented: $showingBoard) { SetMessageBoardView(setID: set.id, setName: set.name) }
         .fullScreenCover(isPresented: $presenting) { PresenterView(set: set) }
         .fullScreenCover(isPresented: $showingCharts) { SetChartsView(set: set) }
         .fullScreenCover(isPresented: $usingRemote) { RemoteView(setID: set.id) }

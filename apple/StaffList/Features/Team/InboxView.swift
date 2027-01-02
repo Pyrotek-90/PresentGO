@@ -12,6 +12,7 @@ struct InboxView: View {
     @State private var error: String?
     @State private var openRequest: AppNotification?
     @State private var openMessage: AppNotification?
+    @State private var openBoard: BoardTarget?
 
     var body: some View {
         NavigationStack {
@@ -54,13 +55,20 @@ struct InboxView: View {
                 RequestDetailSheet(notification: n)
             }
             .sheet(item: $openMessage) { n in MessageDetailSheet(notification: n) }
+            .sheet(item: $openBoard, onDismiss: { Task { await load() } }) { target in
+                NavigationStack {
+                    SetMessageBoardView(setID: target.id)
+                        .toolbar { ToolbarItem(placement: .confirmationAction) { HeaderTextButton("Done") { openBoard = nil } }.headerIconItem() }
+                }
+            }
             .refreshable { await load() }
             .task { await load() }
         }
     }
 
     private func open(_ n: AppNotification) {
-        if n.kind == "serving_request", n.assignmentId != nil { openRequest = n } else { openMessage = n }
+        if n.kind == "set_message", let id = n.setId { openBoard = BoardTarget(id: id) }
+        else if n.kind == "serving_request", n.assignmentId != nil { openRequest = n } else { openMessage = n }
         if n.readAt == nil { Task { await markRead([n.id]) } }
     }
 
@@ -70,6 +78,7 @@ struct InboxView: View {
         case "request_answered": return ("checkmark.bubble", .green)
         case "pending_requests": return ("bell.badge", .orange)
         case "set_reminder": return ("alarm", .accentColor)
+        case "set_message": return ("bubble.left.and.bubble.right", .cyan)
         case "team_invite": return ("person.badge.plus", .accentColor)
         default: return ("envelope", .accentColor)
         }
@@ -117,7 +126,7 @@ struct InboxView: View {
         _ = try? await supabase.rpc("generate_pending_reminders", params: ["p_today": today]).execute()
         if let list: [AppNotification] = try? await supabase.rpc("my_notifications", params: ["p_limit": AnyJSON.integer(40)]).execute().value {
             items = list
-            let unread = list.filter { $0.readAt == nil && !["serving_request", "team_message"].contains($0.kind) }.map { $0.id.uuidString.lowercased() }
+            let unread = list.filter { $0.readAt == nil && !["serving_request", "team_message", "set_message"].contains($0.kind) }.map { $0.id.uuidString.lowercased() }
             if !unread.isEmpty {
                 let patch: JSONObject = ["read_at": .string(ISO8601DateFormatter().string(from: .now))]
                 _ = try? await supabase.from("notifications").update(patch).in("id", values: unread).execute()

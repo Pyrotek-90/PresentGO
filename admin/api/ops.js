@@ -8,6 +8,7 @@ import { draftPending, groupFeatures, reproposeGroup } from './_lib/agents.js'
 import { agentBudget } from './_lib/claude.js'
 import { sendReply } from './_lib/mail.js'
 import { checkKeys, daysLeft, chicagoToday } from './_lib/keys.js'
+import { sendPush, apnsReady } from './_lib/apns.js'
 
 // The ops console's one server function. /api/<route> is rewritten to /api/ops?route=<route>.
 //   GET  config   public Supabase address and key, for the sign-in page (nothing secret)
@@ -22,6 +23,7 @@ import { checkKeys, daysLeft, chicagoToday } from './_lib/keys.js'
 //   GET  email-delivery  recent emails and how each ended (Resend)
 //   POST cron-status  the 5-minute job (from the database's scheduler, with its key; no sign-in)
 //   POST cron-limits  the daily limit check and key expiry reminders (same key)
+//   POST push-set-message  push a new set message to the app on assigned people's devices (same key)
 //   GET/POST limits   use against each limit / save new limits (logged)
 //   GET  trends       songs, sets, storage and AI use by plan and month
 //   GET  usage        feature use, errors and slow functions, devices and versions, privacy requests
@@ -83,6 +85,7 @@ export default async function handler(req, res) {
         resendKey: !!process.env.RESEND_API_KEY,
         anthropicKey: !!process.env.ANTHROPIC_API_KEY,
         githubToken: !!process.env.GITHUB_TOKEN,
+        apnsKey: apnsReady(),
       })
     }
 
@@ -98,6 +101,25 @@ export default async function handler(req, res) {
       try { return res.json({ ok: true, job, ...(job === 'features' ? await groupFeatures() : await draftPending()) }) }
       catch (e) { return res.json({ ok: false, job, error: e.message }) }
     }
+    if (route === 'push-set-message' && req.method === 'POST') {
+      if (!(await cronKeyOk(req))) return res.status(403).json({ error: 'Forbidden' })
+      if (!apnsReady()) return res.json({ ok: false, skipped: 'APNS_KEY / APNS_KEY_ID not set' })
+      const sb = db()
+      const { data: m, error } = await sb.rpc('ops_set_message_push', { p_id: Number(req.body?.id) })
+      if (error) throw error
+      if (!m?.devices?.length) return res.json({ ok: true, sent: 0 })
+      const payload = {
+        aps: { alert: { title: m.title, subtitle: m.author, body: m.body }, sound: 'default', 'thread-id': `set-${m.set_id}` },
+        set_id: m.set_id, kind: 'set_message',
+      }
+      const results = await sendPush(m.devices, payload, { 'apns-collapse-id': `setmsg-${String(m.set_id).slice(0, 50)}` })
+      // Tokens Apple no longer accepts are removed; ones that belong to the other environment are moved.
+      const gone = results.filter(r => r.status === 410 || ['Unregistered', 'BadDeviceToken', 'DeviceTokenNotForTopic'].includes(r.reason) && !r.movedTo).map(r => r.token)
+      if (gone.length) await sb.from('push_devices').delete().in('token', gone)
+      for (const r of results.filter(x => x.movedTo)) await sb.from('push_devices').update({ environment: r.movedTo }).eq('token', r.token)
+      return res.json({ ok: true, sent: results.filter(r => r.status === 200).length, failed: results.filter(r => r.status !== 200).map(r => r.reason) })
+    }
+
     if (route === 'cron-limits' && req.method === 'POST') {
       if (!(await cronKeyOk(req))) return res.status(403).json({ error: 'Forbidden' })
       const keys = await checkKeys(db()).catch(e => ({ error: e.message }))

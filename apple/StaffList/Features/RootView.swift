@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct RootView: View {
+    @State private var push = PushCenter.shared
     @Environment(SessionStore.self) private var session
 
     var body: some View {
@@ -54,6 +55,14 @@ struct MainTabView: View {
             if let id = RemoteLink.setID(from: url) { remote = RemoteTarget(id: id) }
         }
         .fullScreenCover(item: $remote) { target in RemoteView(setID: target.id) }
+        // A tapped set-message notification opens that set's board.
+        .sheet(item: $push.openBoard) { target in
+            NavigationStack {
+                SetMessageBoardView(setID: target.id)
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { HeaderTextButton("Done") { push.openBoard = nil } }.headerIconItem() }
+            }
+        }
+        .task { await PushCenter.shared.start() }
         .onAppear {
             // Accounts made before the change see it once.
             let cutoff = ISO8601DateFormatter().date(from: Self.privacyNotice + "T00:00:00Z") ?? .distantPast

@@ -84,12 +84,13 @@ export default function NotificationBell({ userId, onOpen }) {
   const go = n => {
     read([n.id])
     // Sets open for the leader, and for team members once they've accepted.
+    if (n.kind === 'set_message' && n.set_id) { setOpen(false); navigate(`/sets/${n.set_id}#board`); return }
     if (n.set_id && n.kind !== 'team_message' && !(n.kind === 'serving_request' && n.assignment_status !== 'accepted')) { setOpen(false); navigate(`/sets/${n.set_id}`) }
   }
 
   const icon = n => n.kind === 'team_invite' ? <Users size={16} className="text-accent-light" />
     : n.kind === 'serving_request' ? <UserPlus size={16} className="text-accent-light" />
-    : n.kind === 'team_message' ? <MessageSquare size={16} className="text-sky-300" />
+    : n.kind === 'team_message' || n.kind === 'set_message' ? <MessageSquare size={16} className="text-sky-300" />
     : n.kind === 'request_answered' ? (/ declined ·/.test(n.title) ? <XCircle size={16} className="text-red-400" /> : <CheckCircle2 size={16} className="text-green-400" />)
     : <CalendarClock size={16} className="text-amber-300" />
 

@@ -1,3 +1,4 @@
+import SetMessageBoard from '../components/sets/SetMessageBoard'
 import { needsReview } from '../lib/songReview'
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useParams, useNavigate, useLocation } from 'react-router-dom'
@@ -875,6 +876,8 @@ export default function SetEditor() {
         </section>
 
         {editable && set && setId !== 'mock' && <SetTeamPane set={set} onChanged={loadTeam} />}
+
+        {set && <SetMessageBoard setId={setId} />}
 
         {items.length > 0 && editable && present && (
           <p className="text-xs text-muted text-center">When your program is ready, tap <strong className="text-[#f5f5f5]">Present</strong> (<MonitorPlay size={12} className="inline -mt-0.5" />) to connect a TV and run the slides.</p>
