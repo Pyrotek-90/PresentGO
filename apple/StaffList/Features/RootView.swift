@@ -1,7 +1,6 @@
 import SwiftUI
 
 struct RootView: View {
-    @State private var push = PushCenter.shared
     @Environment(SessionStore.self) private var session
 
     var body: some View {
@@ -28,6 +27,8 @@ struct MainTabView: View {
     @State private var visited: Set<String> = ["sets"]
     @State private var chrome = ChromeState()
     @State private var remote: RemoteTarget?
+    /// Set-message notifications: a tap opens that set's board.
+    @State private var push = PushCenter.shared
     /// A one-time note when the Privacy Policy changes (web: PrivacyNotice in Layout.jsx).
     @AppStorage("stafflist.privacyNotice") private var privacyNoticeSeen = ""
     @State private var showPrivacyNotice = false
